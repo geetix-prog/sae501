@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import cookieParser from 'cookie-parser';
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module.js';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -21,6 +22,8 @@ async function bootstrap() {
     app.getHttpAdapter().getInstance().get('/', (_req: Request, res: Response) => {
         res.json({ message: 'API sae501' });
     });
+
+    app.use(cookieParser());
 
     const port = process.env.PORT || 3002;
     const host = process.env.HOST || 'localhost';
