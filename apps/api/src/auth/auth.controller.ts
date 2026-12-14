@@ -19,7 +19,6 @@ import {
 
 import { db } from "../database/index.js";
 import { users } from "../database/schema.js";
-import { string } from "drizzle-orm/cockroach-core";
 
 async function checkEmail(email: string) {
     return await db.select({id: users.id}).from(users).where(eq(users.email, email));
@@ -36,7 +35,7 @@ export class AuthController {
             throw new BadRequestException("Email ou mot de passe manquant");
         }
 
-        const existing = await checkEmail(email)
+        const [existing] = await checkEmail(email);
 
         if (existing) {
             throw new ConflictException("Cet email est déjà utilisé");
@@ -49,8 +48,9 @@ export class AuthController {
             .values({ email, password: passwordHash })
             .returning({ id: users.id, email: users.email });
 
-        return user;
+        return { ...user, message: "Compte créé avec succès" };
     }
+
     @Post("login")
     @HttpCode(200)
     async login(
@@ -80,7 +80,7 @@ export class AuthController {
 
         return { id: user.id, email: user.email };
     }
-    
+
     @Get("me")
     async me(@Req() req: Request) {
         const user = await getSessionUser(req.cookies[SESSION_COOKIE]);

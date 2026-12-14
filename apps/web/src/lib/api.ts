@@ -1,23 +1,18 @@
-export async function register(data: { password: string, email: string }) {
-    const response = await fetch(`${process.env.API_URL}/register`, {
+export async function post(path: string, data: unknown) {
+    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/${path}`, {
         method: "POST",
+        credentials: "include",
         headers: {
             "Content-Type": "application/json",
         },
         body: JSON.stringify(data),
     });
 
-    return response.json();
-}
+    const result = await response.json().catch(() => null);
 
-export async function login(data: { password: string, email: string }) {
-    const response = await fetch(`${process.env.API_URL}/login`, {
-        method: "POST",
-        headers: {
-            "Content-Type": "application/json",
-        },
-        body: JSON.stringify(data),
-    });
+    if (!response.ok) {
+        throw new Error(result?.message ?? "Une erreur est survenue");
+    }
 
-    return response.json();
+    return result;
 }
