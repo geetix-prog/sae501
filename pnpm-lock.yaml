@@ -107,7 +107,9 @@ settings:
 
 importers:
 
-  .:
+  .: {}
+
+  apps/web:
     dependencies:
       next:
         specifier: 16.5.1
