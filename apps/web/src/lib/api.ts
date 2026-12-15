@@ -1,5 +1,7 @@
+const apiURL= process.env.NEXT_PUBLIC_API_URL
+
 export async function post(path: string, data: unknown) {
-    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/${path}`, {
+    const response = await fetch(`${apiURL}/${path}`, {
         method: "POST",
         credentials: "include",
         headers: {
@@ -13,6 +15,17 @@ export async function post(path: string, data: unknown) {
     if (!response.ok) {
         throw new Error(result?.message ?? "Une erreur est survenue");
     }
+
+    return result;
+}
+
+export async function get(path: string) {
+    const response = await fetch(`${apiURL}/${path}`, {
+        method: "GET",
+        credentials: "include",
+    });
+
+    const result = await response.json().catch(() => null);
 
     return result;
 }

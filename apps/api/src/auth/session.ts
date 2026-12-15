@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { and, eq, gt } from 'drizzle-orm';
+import { and, eq, gt, getTableColumns } from 'drizzle-orm';
 import { db } from '../database/index.js';
 import { sessions, users } from '../database/schema.js';
 
@@ -24,8 +24,9 @@ export async function createSession(userId: number) {
 
 export async function getSessionUser(token: unknown) {
     if (typeof token !== 'string') return null;
+    const { password, ...safeUserColumns } = getTableColumns(users);
     const [user] = await db
-        .select({ id: users.id, email: users.email })
+        .select(safeUserColumns)
         .from(sessions)
         .innerJoin(users, eq(sessions.userId, users.id))
         .where(and(

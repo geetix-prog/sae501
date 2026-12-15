@@ -25,6 +25,7 @@ export async function proxy(request: NextRequest) {
             return response;
         }
     } catch {
+        // API injoignable : on laisse afficher la page de login
     }
 
     return NextResponse.next();
