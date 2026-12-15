@@ -1,18 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { get } from "@/lib/api";
-import type { TravelPoint, TravelRange } from "./TravelElement";
-
-type Activity = {
-    id: number;
-    stepId: number;
-    title: string;
-    category: string | null;
-    startAt: string | null;
-    endAt: string | null;
-    address: string | null;
-};
+import { useState } from "react";
+import type { TravelActivity, TravelPoint, TravelRange } from "./TravelElement";
 
 type Segment = { point: TravelPoint; start: number; end: number; lane: number };
 
@@ -75,36 +64,22 @@ const weekSegments = (week: Date[], points: TravelPoint[]) => {
 };
 
 type TravelCalendarProps = {
-    travelId: number;
+    activities: TravelActivity[];
     travelRange: TravelRange;
     points: TravelPoint[];
 };
 
-export default function TravelCalendar({ travelId, travelRange, points }: TravelCalendarProps) {
+export default function TravelCalendar({ travelRange, points, activities }: TravelCalendarProps) {
     const startId = points.find((point) => point.latitude !== null && point.longitude !== null)?.id;
     const initial = travelRange.start ?? points.find((point) => point.arrivalDate)?.arrivalDate ?? null;
     const [month, setMonth] = useState(() => {
         const base = initial ? fromKey(initial) : new Date();
         return new Date(base.getFullYear(), base.getMonth(), 1);
     });
-    const [activities, setActivities] = useState<Activity[]>([]);
-    const [loading, setLoading] = useState(true);
-
-    useEffect(() => {
-        let cancelled = false;
-        get(`travel/${travelId}/activities`).then((result) => {
-            if (cancelled) return;
-            setActivities(Array.isArray(result) ? result : []);
-            setLoading(false);
-        });
-        return () => {
-            cancelled = true;
-        };
-    }, [travelId]);
 
     const colorOf = (stepId: number) => (stepId === startId ? "bg-dark" : "bg-secondary");
 
-    const activitiesByDay = new Map<string, Activity[]>();
+    const activitiesByDay = new Map<string, TravelActivity[]>();
     for (const activity of activities) {
         if (!activity.startAt) continue;
         const key = toKey(new Date(activity.startAt));
@@ -226,7 +201,6 @@ export default function TravelCalendar({ travelId, travelRange, points }: Travel
                 })}
             </div>
 
-            {loading && <p className="text-sm text-dark">Chargement des activités…</p>}
             {undated.length > 0 && (
                 <p className="text-sm text-dark">
                     Sans dates : {undated.map((point) => point.name).join(", ")}. Ajoutez-les depuis l&apos;onglet Carte.

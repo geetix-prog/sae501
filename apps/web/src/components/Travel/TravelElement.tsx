@@ -21,6 +21,17 @@ export type TravelPoint = {
     departureDate: string | null;
 };
 
+export type TravelActivity = {
+    id: number;
+    stepId: number;
+    title: string;
+    category: string | null;
+    description: string | null;
+    startAt: string | null;
+    endAt: string | null;
+    address: string | null;
+};
+
 export type TravelRange = { start: string | null; end: string | null };
 
 export const formatDate = (value: string) => new Date(value).toLocaleDateString("fr-FR", { day: "numeric", month: "2-digit"});

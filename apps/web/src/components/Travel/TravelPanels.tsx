@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import TravelCalendar from "./TravelCalendar";
 import TravelBudget from "./TravelBudget";
 import TravelChat from "./TravelChat";
-import type { TravelPoint, TravelRange } from "./TravelElement";
+import type { TravelActivity, TravelPoint, TravelRange } from "./TravelElement";
 
 const TravelMap = dynamic(() => import("./TravelMap"), {
     ssr: false,
@@ -21,9 +21,17 @@ const panels = [
 
 type PanelKey = (typeof panels)[number]["key"];
 
-export default function TravelPanels({ travelId, travelRange, initialPoints }: { travelId: number; travelRange: TravelRange; initialPoints: TravelPoint[] }) {
+type TravelPanelsProps = {
+    travelId: number;
+    travelRange: TravelRange;
+    initialPoints: TravelPoint[];
+    initialActivities: TravelActivity[];
+};
+
+export default function TravelPanels({ travelId, travelRange, initialPoints, initialActivities }: TravelPanelsProps) {
     const [active, setActive] = useState<PanelKey>("map");
     const [points, setPoints] = useState(initialPoints);
+    const [activities, setActivities] = useState(initialActivities);
 
     return (
         <div className="space-y-4">
@@ -41,12 +49,15 @@ export default function TravelPanels({ travelId, travelRange, initialPoints }: {
             </div>
 
             {active === "map" && (
-                <TravelMap travelId={travelId} travelRange={travelRange} points={points} onAdded={(point) => setPoints((current) => [...current, point])}
-                    onRemoved={(id) => setPoints((current) => current.filter((point) => point.id !== id))}
+                <TravelMap travelId={travelId} travelRange={travelRange} points={points} activities={activities} onAdded={(point) => setPoints((current) => [...current, point])}
+                    onRemoved={(id) => {
+                        setPoints((current) => current.filter((point) => point.id !== id));
+                        setActivities((current) => current.filter((activity) => activity.stepId !== id));
+                    }}
                     onUpdated={(updated) => setPoints((current) => current.map((point) => (point.id === updated.id ? { ...point, ...updated } : point)))}
                 />
             )}
-            {active === "calendar" && <TravelCalendar travelId={travelId} travelRange={travelRange} points={points} />}
+            {active === "calendar" && <TravelCalendar travelRange={travelRange} points={points} activities={activities} />}
             {active === "budget" && <TravelBudget />}
             {active === "chat" && <TravelChat />}
         </div>

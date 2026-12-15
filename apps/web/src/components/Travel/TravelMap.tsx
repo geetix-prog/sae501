@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, useMapEvents } from "react-leaflet";
 import { del, post } from "@/lib/api";
-import type { TravelPoint, TravelRange } from "./TravelElement";
+import type { TravelActivity, TravelPoint, TravelRange } from "./TravelElement";
 import TravelStepCard from "./TravelStepCard";
 import MarkerSVG from '@/assets/marker.svg';
 
@@ -280,12 +280,13 @@ type TravelMapProps = {
     travelId: number;
     travelRange: TravelRange;
     points: TravelPoint[];
+    activities: TravelActivity[];
     onAdded: (point: TravelPoint) => void;
     onRemoved: (id: number) => void;
     onUpdated: (point: Pick<TravelPoint, "id" | "arrivalDate" | "departureDate">) => void;
 };
 
-export default function TravelMap({ travelId, travelRange, points, onAdded, onRemoved, onUpdated }: TravelMapProps) {
+export default function TravelMap({ travelId, travelRange, points, activities, onAdded, onRemoved, onUpdated }: TravelMapProps) {
     const [map, setMap] = useState<L.Map | null>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
 
@@ -346,6 +347,7 @@ export default function TravelMap({ travelId, travelRange, points, onAdded, onRe
                             travelId={travelId}
                             travelRange={travelRange}
                             point={point}
+                            activities={activities.filter((activity) => activity.stepId === point.id)}
                             suggestedArrival={points[index - 1]?.departureDate ?? travelRange.start}
                             isStart={point.id === located[0]?.id}
                             onUpdated={onUpdated}
