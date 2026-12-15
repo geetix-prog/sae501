@@ -24,9 +24,7 @@ export async function proxy(request: NextRequest) {
             response.cookies.delete(SESSION_COOKIE);
             return response;
         }
-    } catch {
-        // API injoignable : on laisse afficher la page de login
-    }
+    } catch {}
 
     return NextResponse.next();
 }
