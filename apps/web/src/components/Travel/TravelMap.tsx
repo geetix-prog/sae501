@@ -1,0 +1,333 @@
+"use client";
+
+import "leaflet/dist/leaflet.css";
+import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import L from "leaflet";
+import { MapContainer, Marker, Polyline, Popup, TileLayer, useMapEvents } from "react-leaflet";
+import { del, post } from "@/lib/api";
+import type { TravelPoint } from "./TravelElement";
+import MarkerSVG from '@/assets/marker.svg';
+
+const pinIcon = (color: string) =>
+    L.divIcon({
+        className: "",
+        html: `<div style="width:32px;height:40px;background-color:${color};mask:url(${MarkerSVG.src}) center / contain no-repeat;-webkit-mask:url(${MarkerSVG.src}) center / contain no-repeat"></div>`,
+        iconSize: [32, 40],
+        iconAnchor: [16, 39],
+        popupAnchor: [0, -36],
+    });
+
+const startIcon = pinIcon("var(--color-dark)");
+const stepIcon = pinIcon("var(--color-secondary)");
+
+type LatLng = [number, number];
+
+type Draft = { position: LatLng; name: string; country: string };
+
+type SearchResult = {
+    id: string;
+    name: string;
+    detail: string;
+    country: string;
+    position: LatLng;
+};
+
+type PhotonFeature = {
+    geometry: { coordinates: [number, number] };
+    properties: { osm_type?: string; osm_id?: number; name?: string; city?: string; state?: string; country?: string };
+};
+
+const toSearchResult = (feature: PhotonFeature, index: number): SearchResult => {
+    const { osm_type, osm_id, name, city, state, country } = feature.properties;
+    const [lon, lat] = feature.geometry.coordinates;
+    return {
+        id: `${osm_type ?? ""}${osm_id ?? index}`,
+        name: name ?? city ?? state ?? country ?? "Lieu sans nom",
+        detail: [city !== name ? city : null, state, country].filter(Boolean).join(", "),
+        country: country ?? "",
+        position: [lat, lon],
+    };
+};
+
+function ClickToAdd({ onClick }: { onClick: (position: LatLng) => void }) {
+    useMapEvents({ click: (event) => onClick([event.latlng.lat, event.latlng.lng]) });
+    return null;
+}
+
+function SearchBar({ onSelect }: { onSelect: (result: SearchResult) => void }) {
+    const [query, setQuery] = useState("");
+    const [results, setResults] = useState<SearchResult[]>([]);
+    const [resultsFor, setResultsFor] = useState("");
+    const [open, setOpen] = useState(false);
+    const [highlighted, setHighlighted] = useState(0);
+    const [pending, setPending] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    useEffect(() => {
+        const text = query.trim();
+        if (text.length < 2) return;
+
+        const controller = new AbortController();
+        const timer = setTimeout(async () => {
+            setPending(true);
+            setError(null);
+            try {
+                const params = new URLSearchParams({ q: text, limit: "6", lang: "fr" });
+                const response = await fetch(`https://photon.komoot.io/api/?${params}`, { signal: controller.signal });
+                if (!response.ok) throw new Error();
+                const data: { features: PhotonFeature[] } = await response.json();
+                setResults(data.features.map(toSearchResult));
+                setResultsFor(text);
+                setHighlighted(0);
+            } catch {
+                if (controller.signal.aborted) return;
+                setError("La recherche a échoué, réessayez.");
+                setResults([]);
+            } finally {
+                if (!controller.signal.aborted) setPending(false);
+            }
+        }, 300);
+
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [query]);
+
+    const select = (result: SearchResult) => {
+        onSelect(result);
+        setQuery(result.name);
+        setOpen(false);
+    };
+
+    const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+        if (event.key === "Escape") {
+            setOpen(false);
+            return;
+        }
+        if (!open || results.length === 0) return;
+        if (event.key === "ArrowDown") {
+            event.preventDefault();
+            setHighlighted((index) => (index + 1) % results.length);
+        } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            setHighlighted((index) => (index - 1 + results.length) % results.length);
+        } else if (event.key === "Enter") {
+            event.preventDefault();
+            select(results[highlighted]);
+        }
+    };
+
+    const searching = pending && query.trim().length >= 2;
+    const showList = open && query.trim().length >= 2 && !searching && (results.length > 0 || (!error && resultsFor === query.trim()));
+
+    return (
+        <div className="relative">
+            <input
+                value={query}
+                onChange={(event) => {
+                    setQuery(event.target.value);
+                    setOpen(true);
+                }}
+                onFocus={() => setOpen(true)}
+                onBlur={() => setOpen(false)}
+                onKeyDown={onKeyDown}
+                placeholder="Rechercher un lieu…"
+                className="w-full bg-white rounded-xl px-4 py-2 border border-dark/20 outline-none focus:border-secondary"
+            />
+            {searching && <span className="absolute right-4 top-2 text-dark">…</span>}
+            {error && <p className="text-red-600 text-sm mt-1">{error}</p>}
+            {showList && (
+                <ul className="absolute z-1000 mt-2 w-full bg-white rounded-xl shadow-lg overflow-hidden">
+                    {results.length === 0 ? (
+                        <li className="px-4 py-2 text-dark">Aucun résultat.</li>
+                    ) : (
+                        results.map((result, index) => (
+                            <li key={result.id}>
+                                <button
+                                    type="button"
+                                    onMouseDown={(event) => event.preventDefault()}
+                                    onMouseEnter={() => setHighlighted(index)}
+                                    onClick={() => select(result)}
+                                    className={`${index === highlighted ? "bg-secondary text-white" : ""} w-full text-left px-4 py-2 cursor-pointer`}
+                                >
+                                    <span className="font-bold">{result.name}</span>
+                                    {result.detail && <span className="block text-sm opacity-75 truncate">{result.detail}</span>}
+                                </button>
+                            </li>
+                        ))
+                    )}
+                </ul>
+            )}
+        </div>
+    );
+}
+
+function PointPopup({ travelId, point, onRemoved }: { travelId: number; point: TravelPoint; onRemoved: (id: number) => void }) {
+    const [confirming, setConfirming] = useState(false);
+    const [pending, setPending] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const remove = async () => {
+        setPending(true);
+        setError(null);
+        try {
+            await del(`travel/${travelId}/points/${point.id}`);
+            onRemoved(point.id);
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Une erreur est survenue");
+            setPending(false);
+        }
+    };
+
+    return (
+        <div onClick={(event) => event.stopPropagation()} className="flex flex-col gap-2 min-w-40">
+            <div>
+                <span className="font-bold">{point.name}</span>
+                {point.country && <span className="block text-dark">{point.country}</span>}
+            </div>
+            {confirming ? (
+                <div className="flex gap-2">
+                    <button
+                        type="button"
+                        onClick={() => setConfirming(false)}
+                        disabled={pending}
+                        className="flex-1 border border-dark/30 rounded-lg px-2 py-1 cursor-pointer"
+                    >
+                        Annuler
+                    </button>
+                    <button
+                        type="button"
+                        onClick={remove}
+                        disabled={pending}
+                        className="flex-1 bg-red-600 text-white rounded-lg px-2 py-1 font-bold cursor-pointer disabled:opacity-50"
+                    >
+                        {pending ? "…" : "Confirmer"}
+                    </button>
+                </div>
+            ) : (
+                <button
+                    type="button"
+                    onClick={() => setConfirming(true)}
+                    className="text-red-600 border border-red-600 rounded-lg px-2 py-1 font-bold cursor-pointer hover:bg-red-600 hover:text-white transition-colors"
+                >
+                    Supprimer
+                </button>
+            )}
+            {error && <p className="text-red-600 text-sm">{error}</p>}
+        </div>
+    );
+}
+
+function NewPointForm({ travelId, draft, onAdded, onCancel }: { travelId: number; draft: Draft; onAdded: (point: TravelPoint) => void; onCancel: () => void }) {
+    const [name, setName] = useState(draft.name);
+    const [error, setError] = useState<string | null>(null);
+    const [pending, setPending] = useState(false);
+
+    const submit = async (event: FormEvent) => {
+        event.preventDefault();
+        setPending(true);
+        setError(null);
+        try {
+            const point = await post(`travel/${travelId}/points`, {
+                name,
+                country: draft.country,
+                latitude: draft.position[0],
+                longitude: draft.position[1],
+            });
+            onAdded(point);
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Une erreur est survenue");
+        } finally {
+            setPending(false);
+        }
+    };
+
+    return (
+        <form onSubmit={submit} className="absolute top-3 right-3 z-1000 w-64 bg-white rounded-2xl shadow-lg p-4 flex flex-col gap-2">
+            <span className="font-bold">Nouveau point</span>
+            {draft.country && <span className="text-sm text-dark">{draft.country}</span>}
+            <input
+                autoFocus
+                value={name}
+                onChange={(event) => setName(event.target.value)}
+                placeholder="Nom du lieu"
+                className="border border-dark/30 rounded-lg px-2 py-1"
+            />
+            <div className="flex gap-2">
+                <button
+                    type="button"
+                    onClick={onCancel}
+                    className="flex-1 border border-dark/30 rounded-lg px-2 py-1 cursor-pointer"
+                >
+                    Annuler
+                </button>
+                <button
+                    type="submit"
+                    disabled={pending || !name.trim()}
+                    className="flex-1 bg-secondary text-white rounded-lg px-2 py-1 font-bold cursor-pointer disabled:opacity-50"
+                >
+                    {pending ? "Ajout…" : "Ajouter"}
+                </button>
+            </div>
+            {error && <p className="text-red-600 text-sm">{error}</p>}
+        </form>
+    );
+}
+
+export default function TravelMap({ travelId, points, onAdded, onRemoved }: { travelId: number; points: TravelPoint[]; onAdded: (point: TravelPoint) => void; onRemoved: (id: number) => void }) {
+    const [map, setMap] = useState<L.Map | null>(null);
+    const [draft, setDraft] = useState<Draft | null>(null);
+
+    const located = points
+        .filter((point) => point.latitude !== null && point.longitude !== null)
+        .map((point) => ({ ...point, coords: [point.latitude, point.longitude] as LatLng }));
+
+    const view = located.length > 0
+        ? { bounds: L.latLngBounds(located.map((point) => point.coords)), boundsOptions: { padding: [40, 40] as L.PointTuple, maxZoom: 10 } }
+        : { center: [46.6, 2.4] as LatLng, zoom: 5 };
+
+    const selectResult = (result: SearchResult) => {
+        setDraft({ position: result.position, name: result.name, country: result.country });
+        map?.flyTo(result.position, Math.max(map.getZoom(), 12), { duration: 0.8 });
+    };
+
+    return (
+        <div className="space-y-2">
+            <SearchBar onSelect={selectResult} />
+            <p className="text-sm text-dark">Recherchez un lieu ou cliquez sur la carte pour ajouter un point.</p>
+            <div className="relative">
+                <MapContainer ref={setMap} {...view} scrollWheelZoom className="h-125 w-full rounded-2xl z-0">
+                    <TileLayer
+                        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+                    />
+                    <ClickToAdd onClick={(position) => setDraft({ position, name: "", country: "" })} />
+                    {located.map((point, index) => (
+                        <Marker key={point.id} position={point.coords} icon={index === 0 ? startIcon : stepIcon}>
+                            <Popup>
+                                <PointPopup travelId={travelId} point={point} onRemoved={onRemoved} />
+                            </Popup>
+                        </Marker>
+                    ))}
+                    {located.length > 1 && (
+                        <Polyline positions={located.map((point) => point.coords)} pathOptions={{ color: "#3713E3", weight: 3 }} />
+                    )}
+                    {draft && <Marker position={draft.position} icon={stepIcon} opacity={0.6} />}
+                </MapContainer>
+                {draft && (
+                    <NewPointForm
+                        key={draft.position.join(",")}
+                        travelId={travelId}
+                        draft={draft}
+                        onCancel={() => setDraft(null)}
+                        onAdded={(point) => {
+                            setDraft(null);
+                            onAdded(point);
+                        }}
+                    />
+                )}
+            </div>
+        </div>
+    );
+}

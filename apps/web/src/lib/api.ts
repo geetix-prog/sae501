@@ -29,3 +29,18 @@ export async function get(path: string) {
 
     return result;
 }
+
+export async function del(path: string) {
+    const response = await fetch(`${apiURL}/${path}`, {
+        method: "DELETE",
+        credentials: "include",
+    });
+
+    const result = await response.json().catch(() => null);
+
+    if (!response.ok) {
+        throw new Error(result?.message ?? "Une erreur est survenue");
+    }
+
+    return result;
+}

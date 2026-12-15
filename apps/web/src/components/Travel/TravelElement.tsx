@@ -1,0 +1,39 @@
+import Link from "next/link";
+
+export type Travel = {
+    id: number;
+    title: string;
+    description: string | null;
+    startDate: string | null;
+    endDate: string | null;
+    role: string;
+    joinedAt: string;
+};
+
+export type TravelPoint = {
+    id: number;
+    name: string;
+    country: string;
+    latitude: number | null;
+    longitude: number | null;
+    position: number;
+};
+
+export const formatDate = (value: string) => new Date(value).toLocaleDateString("fr-FR", { day: "numeric", month: "2-digit"});
+
+export default function TravelElement({ travel, selected = false }: { travel: Travel; selected?: boolean }) {
+    return (
+        <Link
+            href={`/travel?id=${travel.id}`}
+            scroll={false}
+            className={`${selected ? "bg-secondary text-white" : "bg-white/50"} cursor-pointer hover:bg-secondary w-full rounded-2xl py-5 px-5 flex flex-col space-y-2 hover:text-white transition-colors duration-250`}
+        >
+            <h3 className="text-xl font-black">{travel.title}</h3>
+            {travel.startDate && travel.endDate && (
+                <p>
+                    {formatDate(travel.startDate)} - {formatDate(travel.endDate)}
+                </p>
+            )}
+        </Link>
+    );
+}

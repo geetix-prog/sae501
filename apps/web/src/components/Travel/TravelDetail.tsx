@@ -1,0 +1,20 @@
+import { type Travel, type TravelPoint } from "./TravelElement";
+import Calendar from '@/assets/calendar.svg';
+import TravelPanels from "./TravelPanels";
+
+export const formatDate = (value: string | null) => value ? new Date(value).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : "";
+
+export default function TravelDetail({ travel, points }: { travel: Travel; points: TravelPoint[] }) {
+    return (
+        <div className="m-10">
+            <div className="flex gap-2">
+                <img src={Calendar.src} alt="" />
+                <p className="text-dark">{formatDate(travel?.startDate)} - {formatDate(travel?.endDate)}</p>
+            </div>
+            <h3 className="text-dark text-5xl font-bold">{travel.title}</h3>
+            <div className="mt-8">
+                <TravelPanels key={travel.id} travelId={travel.id} initialPoints={points} />
+            </div>
+        </div>
+    );
+}
