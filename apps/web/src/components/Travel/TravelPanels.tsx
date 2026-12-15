@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import TravelCalendar from "./TravelCalendar";
 import TravelBudget from "./TravelBudget";
 import TravelChat from "./TravelChat";
-import type { TravelPoint } from "./TravelElement";
+import type { TravelPoint, TravelRange } from "./TravelElement";
 
 const TravelMap = dynamic(() => import("./TravelMap"), {
     ssr: false,
@@ -21,7 +21,7 @@ const panels = [
 
 type PanelKey = (typeof panels)[number]["key"];
 
-export default function TravelPanels({ travelId, initialPoints }: { travelId: number; initialPoints: TravelPoint[] }) {
+export default function TravelPanels({ travelId, travelRange, initialPoints }: { travelId: number; travelRange: TravelRange; initialPoints: TravelPoint[] }) {
     const [active, setActive] = useState<PanelKey>("map");
     const [points, setPoints] = useState(initialPoints);
 
@@ -41,11 +41,12 @@ export default function TravelPanels({ travelId, initialPoints }: { travelId: nu
             </div>
 
             {active === "map" && (
-                <TravelMap travelId={travelId} points={points} onAdded={(point) => setPoints((current) => [...current, point])}
+                <TravelMap travelId={travelId} travelRange={travelRange} points={points} onAdded={(point) => setPoints((current) => [...current, point])}
                     onRemoved={(id) => setPoints((current) => current.filter((point) => point.id !== id))}
+                    onUpdated={(updated) => setPoints((current) => current.map((point) => (point.id === updated.id ? { ...point, ...updated } : point)))}
                 />
             )}
-            {active === "calendar" && <TravelCalendar />}
+            {active === "calendar" && <TravelCalendar travelId={travelId} travelRange={travelRange} points={points} />}
             {active === "budget" && <TravelBudget />}
             {active === "chat" && <TravelChat />}
         </div>

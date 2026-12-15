@@ -8,15 +8,19 @@ import {
     NotFoundException,
     Param,
     ParseIntPipe,
+    Patch,
     Post,
     Req,
     UnauthorizedException,
 } from "@nestjs/common";
 import type { Request } from "express";
-import { and, eq, isNull, max } from "drizzle-orm";
+import { and, asc, eq, isNull, max } from "drizzle-orm";
 import { db } from "../database/index.js";
-import { destinations, participations, planners, steps, travels } from "../database/schema.js";
+import { activities, destinations, participations, planners, steps, travels } from "../database/schema.js";
 import { SESSION_COOKIE, getSessionUser } from "../auth/session.js";
+
+const isDate = (value: unknown): value is string =>
+    typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
 
 async function requireParticipant(req: Request, travelId: number) {
     const user = await getSessionUser(req.cookies[SESSION_COOKIE]);
@@ -76,6 +80,8 @@ export class TravelController {
                 latitude: destinations.latitude,
                 longitude: destinations.longitude,
                 position: steps.position,
+                arrivalDate: steps.arrivalDate,
+                departureDate: steps.departureDate,
             })
             .from(steps)
             .innerJoin(planners, eq(planners.id, steps.plannerId))
@@ -139,6 +145,8 @@ export class TravelController {
                 latitude: destination.latitude,
                 longitude: destination.longitude,
                 position: step.position,
+                arrivalDate: step.arrivalDate,
+                departureDate: step.departureDate,
             };
         });
     }
@@ -174,5 +182,66 @@ export class TravelController {
 
             return { id: step.id };
         });
+    }
+
+    @Patch(":travelId/points/:pointId")
+    async updatePointDates(
+        @Req() req: Request,
+        @Param("travelId", ParseIntPipe) travelId: number,
+        @Param("pointId", ParseIntPipe) pointId: number,
+        @Body() body: { arrivalDate?: string | null; departureDate?: string | null },
+    ) {
+        await requireParticipant(req, travelId);
+
+        const arrivalDate = body?.arrivalDate ?? null;
+        const departureDate = body?.departureDate ?? null;
+
+        if ((arrivalDate !== null && !isDate(arrivalDate)) || (departureDate !== null && !isDate(departureDate))) {
+            throw new BadRequestException("Dates invalides");
+        }
+        if (arrivalDate && departureDate && departureDate < arrivalDate) {
+            throw new BadRequestException("La date de départ doit être après la date d'arrivée");
+        }
+
+        const [step] = await db
+            .select({ id: steps.id })
+            .from(steps)
+            .innerJoin(planners, eq(planners.id, steps.plannerId))
+            .where(and(eq(steps.id, pointId), eq(planners.travelId, travelId), eq(planners.type, "shared")));
+
+        if (!step) throw new NotFoundException("Point introuvable");
+
+        const [updated] = await db
+            .update(steps)
+            .set({ arrivalDate, departureDate })
+            .where(eq(steps.id, step.id))
+            .returning({ id: steps.id, arrivalDate: steps.arrivalDate, departureDate: steps.departureDate });
+
+        return updated;
+    }
+
+    @Get(":travelId/activities")
+    async findActivities(
+        @Req() req: Request,
+        @Param("travelId", ParseIntPipe) travelId: number,
+    ) {
+        await requireParticipant(req, travelId);
+
+        return db
+            .select({
+                id: activities.id,
+                stepId: activities.stepId,
+                title: activities.title,
+                category: activities.category,
+                description: activities.description,
+                startAt: activities.startAt,
+                endAt: activities.endAt,
+                address: activities.address,
+            })
+            .from(activities)
+            .innerJoin(steps, eq(steps.id, activities.stepId))
+            .innerJoin(planners, eq(planners.id, steps.plannerId))
+            .where(and(eq(planners.travelId, travelId), eq(planners.type, "shared")))
+            .orderBy(asc(activities.startAt));
     }
 }

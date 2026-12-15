@@ -44,3 +44,22 @@ export async function del(path: string) {
 
     return result;
 }
+
+export async function patch(path: string, data: unknown) {
+    const response = await fetch(`${apiURL}/${path}`, {
+        method: "PATCH",
+        credentials: "include",
+        headers: {
+            "Content-Type": "application/json",
+        },
+        body: JSON.stringify(data),
+    });
+
+    const result = await response.json().catch(() => null);
+
+    if (!response.ok) {
+        throw new Error(result?.message ?? "Une erreur est survenue");
+    }
+
+    return result;
+}

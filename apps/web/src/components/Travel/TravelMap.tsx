@@ -5,7 +5,8 @@ import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, useMapEvents } from "react-leaflet";
 import { del, post } from "@/lib/api";
-import type { TravelPoint } from "./TravelElement";
+import type { TravelPoint, TravelRange } from "./TravelElement";
+import TravelStepCard from "./TravelStepCard";
 import MarkerSVG from '@/assets/marker.svg';
 
 const pinIcon = (color: string) =>
@@ -275,7 +276,16 @@ function NewPointForm({ travelId, draft, onAdded, onCancel }: { travelId: number
     );
 }
 
-export default function TravelMap({ travelId, points, onAdded, onRemoved }: { travelId: number; points: TravelPoint[]; onAdded: (point: TravelPoint) => void; onRemoved: (id: number) => void }) {
+type TravelMapProps = {
+    travelId: number;
+    travelRange: TravelRange;
+    points: TravelPoint[];
+    onAdded: (point: TravelPoint) => void;
+    onRemoved: (id: number) => void;
+    onUpdated: (point: Pick<TravelPoint, "id" | "arrivalDate" | "departureDate">) => void;
+};
+
+export default function TravelMap({ travelId, travelRange, points, onAdded, onRemoved, onUpdated }: TravelMapProps) {
     const [map, setMap] = useState<L.Map | null>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
 
@@ -328,6 +338,21 @@ export default function TravelMap({ travelId, points, onAdded, onRemoved }: { tr
                     />
                 )}
             </div>
+            {points.length > 0 && (
+                <div className="space-y-3 pt-4">
+                    {points.map((point, index) => (
+                        <TravelStepCard
+                            key={point.id}
+                            travelId={travelId}
+                            travelRange={travelRange}
+                            point={point}
+                            suggestedArrival={points[index - 1]?.departureDate ?? travelRange.start}
+                            isStart={point.id === located[0]?.id}
+                            onUpdated={onUpdated}
+                        />
+                    ))}
+                </div>
+            )}
         </div>
     );
 }

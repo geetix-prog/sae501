@@ -13,7 +13,7 @@ export default function TravelDetail({ travel, points }: { travel: Travel; point
             </div>
             <h3 className="text-dark text-5xl font-bold">{travel.title}</h3>
             <div className="mt-8">
-                <TravelPanels key={travel.id} travelId={travel.id} initialPoints={points} />
+                <TravelPanels key={travel.id} travelId={travel.id} travelRange={{ start: travel.startDate, end: travel.endDate }} initialPoints={points} />
             </div>
         </div>
     );

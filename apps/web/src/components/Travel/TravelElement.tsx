@@ -17,7 +17,11 @@ export type TravelPoint = {
     latitude: number | null;
     longitude: number | null;
     position: number;
+    arrivalDate: string | null;
+    departureDate: string | null;
 };
+
+export type TravelRange = { start: string | null; end: string | null };
 
 export const formatDate = (value: string) => new Date(value).toLocaleDateString("fr-FR", { day: "numeric", month: "2-digit"});
 
