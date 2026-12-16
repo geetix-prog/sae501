@@ -32,6 +32,15 @@ export type TravelActivity = {
     address: string | null;
 };
 
+export type TransportMode = "car" | "train";
+
+export type TravelTransport = {
+    id: number;
+    fromId: number;
+    toId: number;
+    mode: string;
+};
+
 export type TravelRange = { start: string | null; end: string | null };
 
 export const formatDate = (value: string) => new Date(value).toLocaleDateString("fr-FR", { day: "numeric", month: "2-digit"});

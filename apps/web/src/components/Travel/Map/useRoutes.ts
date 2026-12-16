@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { TransportMode } from "../TravelSelector/TravelElement";
 
 export type LatLng = [number, number];
 
@@ -12,6 +13,7 @@ export type RouteLeg = {
     key: string;
     fromId: number;
     toId: number;
+    mode: TransportMode;
     positions: LatLng[];
     duration: number | null;
     distance: number | null;
@@ -23,11 +25,19 @@ type OsrmResponse = {
     routes?: { duration: number; distance: number; geometry: { coordinates: [number, number][] } }[];
 };
 
-const legKey = (from: LatLng, to: LatLng) => `${from.join(",")};${to.join(",")}`;
+const ROUTERS: Record<TransportMode, { url: string; credentials: RequestCredentials }> = {
+    car: { url: "https://router.project-osrm.org/route/v1/driving", credentials: "omit" },
+    train: { url: `${process.env.NEXT_PUBLIC_API_URL}/route/train`, credentials: "include" },
+};
 
-async function fetchRoute(from: LatLng, to: LatLng): Promise<RouteResult> {
+export const pairKey = (fromId: number, toId: number) => `${fromId}-${toId}`;
+
+const legKey = (mode: TransportMode, from: LatLng, to: LatLng) => `${mode}:${from.join(",")};${to.join(",")}`;
+
+async function fetchRoute(mode: TransportMode, from: LatLng, to: LatLng): Promise<RouteResult> {
     const coordinates = `${from[1]},${from[0]};${to[1]},${to[0]}`;
-    const response = await fetch(`https://router.project-osrm.org/route/v1/driving/${coordinates}?overview=full&geometries=geojson`);
+    const { url, credentials } = ROUTERS[mode];
+    const response = await fetch(`${url}/${coordinates}?overview=full&geometries=geojson`, { credentials });
     if (!response.ok) return "failed";
     const data: OsrmResponse = await response.json();
     const route = data.routes?.[0];
@@ -39,13 +49,14 @@ async function fetchRoute(from: LatLng, to: LatLng): Promise<RouteResult> {
     };
 }
 
-export function useRoutes(points: RoutedPoint[]): RouteLeg[] {
+export function useRoutes(points: RoutedPoint[], modes: Record<string, TransportMode>): RouteLeg[] {
     const [results, setResults] = useState<Record<string, RouteResult>>({});
     const requested = useRef(new Set<string>());
 
     const pairs = points.slice(1).map((to, index) => {
         const from = points[index];
-        return { key: legKey(from.coords, to.coords), from, to };
+        const mode = modes[pairKey(from.id, to.id)] ?? "car";
+        return { key: legKey(mode, from.coords, to.coords), mode, from, to };
     });
     const signature = pairs.map((pair) => pair.key).join("|");
 
@@ -54,16 +65,17 @@ export function useRoutes(points: RoutedPoint[]): RouteLeg[] {
         for (const key of signature.split("|")) {
             if (requested.current.has(key)) continue;
             requested.current.add(key);
-            const [from, to] = key.split(";").map((part) => part.split(",").map(Number) as LatLng);
-            fetchRoute(from, to)
+            const [mode, path] = key.split(":") as [TransportMode, string];
+            const [from, to] = path.split(";").map((part) => part.split(",").map(Number) as LatLng);
+            fetchRoute(mode, from, to)
                 .catch((): RouteResult => "failed")
                 .then((result) => setResults((current) => ({ ...current, [key]: result })));
         }
     }, [signature]);
 
-    return pairs.map(({ key, from, to }) => {
+    return pairs.map(({ key, mode, from, to }) => {
         const result = results[key];
-        const base = { key, fromId: from.id, toId: to.id };
+        const base = { key, fromId: from.id, toId: to.id, mode };
         if (!result) return { ...base, positions: [from.coords, to.coords], duration: null, distance: null, status: "loading" };
         if (result === "failed") return { ...base, positions: [from.coords, to.coords], duration: null, distance: null, status: "failed" };
         return { ...base, ...result, status: "ok" };

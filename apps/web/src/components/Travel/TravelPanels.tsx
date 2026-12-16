@@ -5,7 +5,7 @@ import dynamic from "next/dynamic";
 import TravelCalendar from "./Calendar/TravelCalendar";
 import TravelBudget from "./Budget/TravelBudget";
 import TravelChat from "./Chat/TravelChat";
-import type { TravelActivity, TravelPoint, TravelRange } from "./TravelSelector/TravelElement";
+import type { TravelActivity, TravelPoint, TravelRange, TravelTransport } from "./TravelSelector/TravelElement";
 
 const TravelMap = dynamic(() => import("./Map/TravelMap"), {
     ssr: false,
@@ -26,12 +26,14 @@ type TravelPanelsProps = {
     travelRange: TravelRange;
     initialPoints: TravelPoint[];
     initialActivities: TravelActivity[];
+    initialTransports: TravelTransport[];
 };
 
-export default function TravelPanels({ travelId, travelRange, initialPoints, initialActivities }: TravelPanelsProps) {
+export default function TravelPanels({ travelId, travelRange, initialPoints, initialActivities, initialTransports }: TravelPanelsProps) {
     const [active, setActive] = useState<PanelKey>("map");
     const [points, setPoints] = useState(initialPoints);
     const [activities, setActivities] = useState(initialActivities);
+    const [transports, setTransports] = useState(initialTransports);
 
     return (
         <div className="space-y-4">
@@ -49,7 +51,7 @@ export default function TravelPanels({ travelId, travelRange, initialPoints, ini
             </div>
 
             {active === "map" && (
-                <TravelMap travelId={travelId} travelRange={travelRange} points={points} activities={activities} onAdded={(point) => setPoints((current) => [...current, point])}
+                <TravelMap travelId={travelId} travelRange={travelRange} points={points} activities={activities} transports={transports} onAdded={(point) => setPoints((current) => [...current, point])}
                     onRemoved={(id) => {
                         setPoints((current) => current.filter((point) => point.id !== id));
                         setActivities((current) => current.filter((activity) => activity.stepId !== id));
@@ -57,6 +59,10 @@ export default function TravelPanels({ travelId, travelRange, initialPoints, ini
                     onUpdated={(updated) => setPoints((current) => current.map((point) => (point.id === updated.id ? { ...point, ...updated } : point)))}
                     onActivityAdded={(activity) => setActivities((current) => [...current, activity].sort((a, b) => (a.startAt ?? "\uffff").localeCompare(b.startAt ?? "\uffff")))}
                     onActivityRemoved={(id) => setActivities((current) => current.filter((activity) => activity.id !== id))}
+                    onTransportChanged={(transport) => setTransports((current) => [
+                        ...current.filter((item) => item.fromId !== transport.fromId || item.toId !== transport.toId),
+                        transport,
+                    ])}
                 />
             )}
             {active === "calendar" && <TravelCalendar travelRange={travelRange} points={points} activities={activities} />}

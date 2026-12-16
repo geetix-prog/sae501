@@ -14,9 +14,9 @@ import {
     UnauthorizedException,
 } from "@nestjs/common";
 import type { Request } from "express";
-import { and, asc, desc, eq, isNull, max } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, max } from "drizzle-orm";
 import { db } from "../database/index.js";
-import { activities, destinations, kittyTransactions, participations, planners, steps, travels, users } from "../database/schema.js";
+import { activities, destinations, kittyTransactions, participations, planners, steps, transports, travels, users } from "../database/schema.js";
 import { SESSION_COOKIE, getSessionUser } from "../auth/session.js";
 
 const isDate = (value: unknown): value is string =>
@@ -35,6 +35,16 @@ async function requireParticipant(req: Request, travelId: number) {
 
     return { user, participationId: participation.id };
 }
+
+const TRANSPORT_MODES = ["car", "train"] as const;
+type TransportMode = (typeof TRANSPORT_MODES)[number];
+
+const transportFields = {
+    id: transports.id,
+    fromId: transports.departureStepId,
+    toId: transports.arrivalStepId,
+    mode: transports.mode,
+};
 
 const KITTY_TYPES = ["income", "expense"] as const;
 type KittyType = (typeof KITTY_TYPES)[number];
@@ -271,6 +281,67 @@ export class TravelController {
             .returning({ id: steps.id, arrivalDate: steps.arrivalDate, departureDate: steps.departureDate });
 
         return updated;
+    }
+
+    @Get(":travelId/transports")
+    async findTransports(
+        @Req() req: Request,
+        @Param("travelId", ParseIntPipe) travelId: number,
+    ) {
+        await requireParticipant(req, travelId);
+
+        return db
+            .select(transportFields)
+            .from(transports)
+            .innerJoin(steps, eq(steps.id, transports.arrivalStepId))
+            .innerJoin(planners, eq(planners.id, steps.plannerId))
+            .where(and(eq(planners.travelId, travelId), eq(planners.type, "shared")));
+    }
+
+    @Post(":travelId/transports")
+    async setTransport(
+        @Req() req: Request,
+        @Param("travelId", ParseIntPipe) travelId: number,
+        @Body() body: { fromId?: number; toId?: number; mode?: string },
+    ) {
+        await requireParticipant(req, travelId);
+
+        const { fromId, toId, mode } = body ?? {};
+
+        if (!Number.isInteger(fromId) || !Number.isInteger(toId) || fromId === toId) {
+            throw new BadRequestException("Étapes invalides");
+        }
+        if (!TRANSPORT_MODES.includes(mode as TransportMode)) throw new BadRequestException("Mode de transport invalide");
+
+        const found = await db
+            .select({ id: steps.id })
+            .from(steps)
+            .innerJoin(planners, eq(planners.id, steps.plannerId))
+            .where(and(inArray(steps.id, [fromId as number, toId as number]), eq(planners.travelId, travelId), eq(planners.type, "shared")));
+
+        if (found.length !== 2) throw new NotFoundException("Étape introuvable");
+
+        return db.transaction(async (tx) => {
+            const [existing] = await tx
+                .select({ id: transports.id })
+                .from(transports)
+                .where(and(eq(transports.departureStepId, fromId as number), eq(transports.arrivalStepId, toId as number)));
+
+            if (existing) {
+                const [updated] = await tx
+                    .update(transports)
+                    .set({ mode: mode as TransportMode })
+                    .where(eq(transports.id, existing.id))
+                    .returning(transportFields);
+                return updated;
+            }
+
+            const [created] = await tx
+                .insert(transports)
+                .values({ departureStepId: fromId as number, arrivalStepId: toId as number, mode: mode as TransportMode })
+                .returning(transportFields);
+            return created;
+        });
     }
 
     @Get(":travelId/activities")

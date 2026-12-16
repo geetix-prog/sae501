@@ -5,9 +5,9 @@ import { Fragment, useEffect, useState, type FormEvent, type KeyboardEvent } fro
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMapEvents } from "react-leaflet";
 import { del, post } from "@/lib/api";
-import type { TravelActivity, TravelPoint, TravelRange } from "../TravelSelector/TravelElement";
+import type { TransportMode, TravelActivity, TravelPoint, TravelRange, TravelTransport } from "../TravelSelector/TravelElement";
 import TravelStepCard from "./TravelStepCard";
-import { formatDistance, formatDuration, useRoutes, type LatLng, type RouteLeg } from "./useRoutes";
+import { formatDistance, formatDuration, pairKey, useRoutes, type LatLng, type RouteLeg } from "./useRoutes";
 import MarkerSVG from '@/assets/marker.svg';
 
 const pinIcon = (color: string) =>
@@ -280,26 +280,75 @@ type TravelMapProps = {
     travelRange: TravelRange;
     points: TravelPoint[];
     activities: TravelActivity[];
+    transports: TravelTransport[];
     onAdded: (point: TravelPoint) => void;
     onRemoved: (id: number) => void;
     onUpdated: (point: Pick<TravelPoint, "id" | "arrivalDate" | "departureDate">) => void;
     onActivityAdded: (activity: TravelActivity) => void;
     onActivityRemoved: (id: number) => void;
+    onTransportChanged: (transport: TravelTransport) => void;
 };
 
+const MODES: { mode: TransportMode; label: string; inline: string; missing: string; line: L.PathOptions }[] = [
+    { mode: "car", label: "Voiture", inline: "en voiture", missing: "Pas d'itinéraire routier trouvé", line: { color: "#3713E3", weight: 4, opacity: 0.85 } },
+    { mode: "train", label: "Train", inline: "en train", missing: "Pas d'itinéraire ferroviaire trouvé", line: { color: "#E3133B", weight: 4, opacity: 0.85, dashArray: "1 7", lineCap: "round" } },
+];
+
+const modeInfo = (mode: TransportMode) => MODES.find((item) => item.mode === mode) ?? MODES[0];
+
 function LegSummary({ leg }: { leg: RouteLeg }) {
+    const info = modeInfo(leg.mode);
     if (leg.status === "loading") return <span className="opacity-75">Calcul de l&apos;itinéraire…</span>;
     if (leg.status === "failed" || leg.duration === null || leg.distance === null) {
-        return <span className="opacity-75">Pas d&apos;itinéraire routier trouvé</span>;
+        return <span className="opacity-75">{info.missing}</span>;
     }
     return (
         <span>
-            <span className="font-bold">{formatDuration(leg.duration)}</span> en voiture · {formatDistance(leg.distance)}
+            <span className="font-bold">{formatDuration(leg.duration)}</span> {info.inline} · {formatDistance(leg.distance)}
         </span>
     );
 }
 
-export default function TravelMap({ travelId, travelRange, points, activities, onAdded, onRemoved, onUpdated, onActivityAdded, onActivityRemoved }: TravelMapProps) {
+function ModeSwitch({ travelId, leg, onChanged }: { travelId: number; leg: RouteLeg; onChanged: (transport: TravelTransport) => void }) {
+    const [pending, setPending] = useState(false);
+    const [error, setError] = useState<string | null>(null);
+
+    const choose = async (mode: TransportMode) => {
+        if (mode === leg.mode || pending) return;
+        setPending(true);
+        setError(null);
+        try {
+            const transport = await post(`travel/${travelId}/transports`, { fromId: leg.fromId, toId: leg.toId, mode });
+            onChanged(transport);
+        } catch (e) {
+            setError(e instanceof Error ? e.message : "Une erreur est survenue");
+        } finally {
+            setPending(false);
+        }
+    };
+
+    return (
+        <div className="flex items-center gap-2">
+            <div role="group" aria-label="Mode de transport" className="flex bg-white/60 rounded-lg p-0.5">
+                {MODES.map(({ mode, label }) => (
+                    <button
+                        key={mode}
+                        type="button"
+                        onClick={() => choose(mode)}
+                        disabled={pending}
+                        aria-pressed={leg.mode === mode}
+                        className={`${leg.mode === mode ? "bg-secondary text-white" : "hover:bg-secondary/20"} rounded-md px-2 py-0.5 font-bold cursor-pointer transition-colors disabled:cursor-wait`}
+                    >
+                        {label}
+                    </button>
+                ))}
+            </div>
+            {error && <span className="text-red-600">{error}</span>}
+        </div>
+    );
+}
+
+export default function TravelMap({ travelId, travelRange, points, activities, transports, onAdded, onRemoved, onUpdated, onActivityAdded, onActivityRemoved, onTransportChanged }: TravelMapProps) {
     const [map, setMap] = useState<L.Map | null>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
 
@@ -307,7 +356,10 @@ export default function TravelMap({ travelId, travelRange, points, activities, o
         .filter((point) => point.latitude !== null && point.longitude !== null)
         .map((point) => ({ ...point, coords: [point.latitude, point.longitude] as LatLng }));
 
-    const legs = useRoutes(located);
+    const modes = Object.fromEntries(
+        transports.map((transport) => [pairKey(transport.fromId, transport.toId), transport.mode === "train" ? "train" : "car"] as const),
+    );
+    const legs = useRoutes(located, modes);
     const routed = legs.filter((leg) => leg.duration !== null && leg.distance !== null);
     const totalDuration = routed.reduce((sum, leg) => sum + (leg.duration ?? 0), 0);
     const totalDistance = routed.reduce((sum, leg) => sum + (leg.distance ?? 0), 0);
@@ -344,8 +396,8 @@ export default function TravelMap({ travelId, travelRange, points, activities, o
                             key={leg.key}
                             positions={leg.positions}
                             pathOptions={leg.status === "ok"
-                                ? { color: "#3713E3", weight: 4, opacity: 0.85 }
-                                : { color: "#3713E3", weight: 2, opacity: 0.5, dashArray: "6 8" }}
+                                ? modeInfo(leg.mode).line
+                                : { color: modeInfo(leg.mode).line.color, weight: 2, opacity: 0.5, dashArray: "6 8" }}
                         >
                             <Tooltip sticky>
                                 <LegSummary leg={leg} />
@@ -370,7 +422,7 @@ export default function TravelMap({ travelId, travelRange, points, activities, o
             {routed.length > 0 && (
                 <p className="text-sm text-dark">
                     Trajet total : <span className="font-bold">{formatDuration(totalDuration)}</span> · {formatDistance(totalDistance)}
-                    {routed.length < legs.length && " (hors étapes sans itinéraire routier)"}
+                    {routed.length < legs.length && " (hors étapes sans itinéraire trouvé)"}
                 </p>
             )}
             {points.length > 0 && (
@@ -382,6 +434,7 @@ export default function TravelMap({ travelId, travelRange, points, activities, o
                                 {leg && (
                                     <div className="flex items-center gap-3 pl-6 text-sm text-dark">
                                         <span aria-hidden="true" className="h-6 border-l-2 border-dashed border-secondary/60" />
+                                        <ModeSwitch travelId={travelId} leg={leg} onChanged={onTransportChanged} />
                                         <LegSummary leg={leg} />
                                     </div>
                                 )}

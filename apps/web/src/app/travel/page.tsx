@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { getCurrentUser, serverGet } from "@/lib/session";
 import TravelsList from "@/components/Travel/TravelSelector/TravelsList";
 import TravelDetail from "@/components/Travel/TravelDetail";
-import type { Travel, TravelActivity, TravelPoint } from "@/components/Travel/TravelSelector/TravelElement";
+import type { Travel, TravelActivity, TravelPoint, TravelTransport } from "@/components/Travel/TravelSelector/TravelElement";
 
 type SearchParams = Promise<{ id?: string }>;
 
@@ -11,12 +11,13 @@ async function TravelContent({ searchParams }: { searchParams: SearchParams }) {
     const user = await getCurrentUser();
     const travels = user ? (await serverGet<Travel[]>(`travel/user/${user.id}`)) ?? [] : [];
     const currentTravel = travels.find((travel) => travel.id === Number(id)) ?? travels[0] ?? null;
-    const [points, activities] = currentTravel
+    const [points, activities, transports] = currentTravel
         ? await Promise.all([
             serverGet<TravelPoint[]>(`travel/${currentTravel.id}/points`),
             serverGet<TravelActivity[]>(`travel/${currentTravel.id}/activities`),
+            serverGet<TravelTransport[]>(`travel/${currentTravel.id}/transports`),
         ])
-        : [null, null];
+        : [null, null, null];
 
     return (
         <div className="w-full flex">
@@ -25,7 +26,7 @@ async function TravelContent({ searchParams }: { searchParams: SearchParams }) {
             </div>
             <div className="w-3/4 m-5">
                 {currentTravel ? (
-                    <TravelDetail travel={currentTravel} points={points ?? []} activities={activities ?? []} />
+                    <TravelDetail travel={currentTravel} points={points ?? []} activities={activities ?? []} transports={transports ?? []} />
                 ) : (
                     <p className="m-5">Aucun voyage disponible.</p>
                 )}
