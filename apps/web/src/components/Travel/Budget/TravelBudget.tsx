@@ -2,6 +2,8 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { get, post } from "@/lib/api";
+import PersonalBudget from "./PersonalBudget";
+import { BudgetSection, ChoiceGroup, FormActions, ListCard, ListRow, SummaryCard, inputClass, labelClass, moneyFormatter } from "./BudgetUI";
 
 type KittyType = "income" | "expense";
 
@@ -23,7 +25,12 @@ type Kitty = {
     transactions: KittyTransaction[];
 };
 
-const euros = new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" });
+const formatEuros = moneyFormatter("EUR");
+
+const KITTY_TYPES: { key: KittyType; label: string; activeClass: string }[] = [
+    { key: "income", label: "Versement", activeClass: "bg-green-600 text-white" },
+    { key: "expense", label: "Dépense", activeClass: "bg-red-600 text-white" },
+];
 
 const authorOf = (transaction: KittyTransaction) =>
     [transaction.authorFirstName, transaction.authorName].filter(Boolean).join(" ") ||
@@ -46,7 +53,7 @@ function TransactionForm({ travelId, onAdded, onCancel }: { travelId: number; on
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    const value = Number(amount.replace(",", "."));
+    const value = Number(amount.replace(/\s/g, "").replace(",", "."));
     const valid = Number.isFinite(value) && value > 0 && reason.trim().length > 0;
 
     const submit = async (event: FormEvent) => {
@@ -62,68 +69,36 @@ function TransactionForm({ travelId, onAdded, onCancel }: { travelId: number; on
         }
     };
 
-    const typeButton = (key: KittyType, label: string) => (
-        <button
-            type="button"
-            onClick={() => setType(key)}
-            aria-pressed={type === key}
-            className={`${type === key ? (key === "income" ? "bg-green-600 text-white" : "bg-red-600 text-white") : "hover:bg-dark/10"} flex-1 rounded-lg px-3 py-1.5 font-bold cursor-pointer transition-colors`}
-        >
-            {label}
-        </button>
-    );
-
     return (
         <form onSubmit={submit} className="bg-white rounded-2xl p-5 space-y-3">
-            <div className="flex gap-2 bg-background rounded-xl p-1">
-                {typeButton("income", "Rentrée")}
-                {typeButton("expense", "Dépense")}
-            </div>
+            <span className="block font-bold">Nouveau mouvement dans la cagnotte</span>
+            <ChoiceGroup label="Type de mouvement" options={KITTY_TYPES} value={type} onChange={setType} />
+            <p className="text-sm text-dark">
+                {type === "income" ? "Vous ajoutez de l'argent dans la cagnotte du groupe." : "Vous payez quelque chose avec l'argent de la cagnotte."}
+            </p>
             <div className="flex flex-wrap gap-3">
-                <label className="flex flex-col text-sm text-dark w-40">
-                    Montant (€)
-                    <input
-                        autoFocus
-                        inputMode="decimal"
-                        value={amount}
-                        onChange={(event) => setAmount(event.target.value)}
-                        placeholder="0,00"
-                        className="border border-dark/30 rounded-lg px-3 py-2 text-foreground outline-none focus:border-secondary"
-                    />
-                </label>
-                <label className="flex flex-col text-sm text-dark flex-1 min-w-48">
+                <label className={`${labelClass} flex-1 min-w-full md:min-w-48`}>
                     Motif
                     <input
+                        autoFocus
                         value={reason}
                         maxLength={255}
                         onChange={(event) => setReason(event.target.value)}
                         placeholder={type === "income" ? "Ex : ma part du voyage" : "Ex : courses, essence…"}
-                        className="border border-dark/30 rounded-lg px-3 py-2 text-foreground outline-none focus:border-secondary"
+                        className={inputClass}
                     />
                 </label>
+                <label className={`${labelClass} w-full md:w-36`}>
+                    Montant
+                    <input inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} placeholder="0,00" className={inputClass} />
+                </label>
             </div>
-            <div className="flex justify-end gap-2">
-                <button
-                    type="button"
-                    onClick={onCancel}
-                    className="border border-dark/30 rounded-lg px-4 py-2 cursor-pointer hover:bg-dark/10 transition-colors"
-                >
-                    Annuler
-                </button>
-                <button
-                    type="submit"
-                    disabled={pending || !valid}
-                    className="bg-secondary text-white rounded-lg px-4 py-2 font-bold cursor-pointer disabled:opacity-50"
-                >
-                    {pending ? "Ajout…" : "Ajouter"}
-                </button>
-            </div>
-            {error && <p className="text-red-600 text-sm">{error}</p>}
+            <FormActions pending={pending} valid={valid} error={error} onCancel={onCancel} />
         </form>
     );
 }
 
-export default function TravelBudget({ travelId }: { travelId: number }) {
+function SharedKitty({ travelId }: { travelId: number }) {
     const [kitty, setKitty] = useState<Kitty | null>(null);
     const [failed, setFailed] = useState(false);
     const [adding, setAdding] = useState(false);
@@ -140,72 +115,70 @@ export default function TravelBudget({ travelId }: { travelId: number }) {
         };
     }, [travelId]);
 
-    if (failed) return <p className="text-red-600">Impossible de charger la cagnotte.</p>;
-    if (!kitty) return <p className="text-dark">Chargement de la cagnotte…</p>;
+    const content = () => {
+        if (failed) return <p className="text-red-600">Impossible de charger la cagnotte.</p>;
+        if (!kitty) return <p className="text-dark">Chargement de la cagnotte…</p>;
+
+        return (
+            <>
+                <SummaryCard
+                    label="Solde disponible"
+                    amount={formatEuros(kitty.balance)}
+                    negative={kitty.balance < 0}
+                    progress={kitty.income > 0 ? { value: kitty.expense, max: kitty.income, label: "Part de la cagnotte dépensée" } : null}
+                    action={{ label: "Ajouter un mouvement", open: adding, onToggle: () => setAdding((open) => !open) }}
+                    footer={kitty.income > 0 || kitty.expense > 0 ? (
+                        <p>{formatEuros(kitty.expense)} dépensés sur {formatEuros(kitty.income)} versés par le groupe</p>
+                    ) : (
+                        <p>Personne n&apos;a encore versé d&apos;argent.</p>
+                    )}
+                />
+
+                {adding && (
+                    <TransactionForm
+                        travelId={travelId}
+                        onCancel={() => setAdding(false)}
+                        onAdded={(transaction) => {
+                            setAdding(false);
+                            setKitty((current) => summarize([transaction, ...(current?.transactions ?? [])]));
+                        }}
+                    />
+                )}
+
+                <ListCard title="Historique" empty={kitty.transactions.length === 0 ? "Aucun mouvement pour le moment. Commencez par verser votre part." : null}>
+                    {kitty.transactions.map((transaction) => {
+                        const income = transaction.type === "income";
+                        return (
+                            <ListRow
+                                key={transaction.id}
+                                title={transaction.reason}
+                                detail={`${income ? "Versement" : "Dépense"} · ${authorOf(transaction)} · ${formatDate(transaction.createdAt)}`}
+                                amount={`${income ? "+" : "−"} ${formatEuros(transaction.amount)}`}
+                                amountClass={income ? "text-green-700" : "text-red-600"}
+                            />
+                        );
+                    })}
+                </ListCard>
+            </>
+        );
+    };
 
     return (
-        <div className="space-y-4">
-            <div className="bg-secondary text-white rounded-2xl px-6 py-5 flex items-center justify-between gap-4">
-                <div>
-                    <span className="block uppercase text-sm opacity-75">Cagnotte</span>
-                    <span className={`${kitty.balance < 0 ? "text-red-300" : ""} block text-4xl font-bold`}>
-                        {euros.format(kitty.balance)}
-                    </span>
-                    <span className="text-sm opacity-90">
-                        Rentrées {euros.format(kitty.income)} · Dépenses {euros.format(kitty.expense)}
-                    </span>
-                </div>
-                <button
-                    type="button"
-                    onClick={() => setAdding((open) => !open)}
-                    aria-expanded={adding}
-                    className={`${adding ? "bg-white text-foreground" : "bg-white/20"} shrink-0 hover:bg-white hover:text-foreground rounded-xl px-5 py-3 font-bold cursor-pointer transition-colors`}
-                >
-                    + Ajouter
-                </button>
-            </div>
+        <BudgetSection
+            title="Cagnotte commune"
+            badge="Partagé"
+            description="L'argent mis en commun par tous les participants, et ce qu'il a servi à payer."
+        >
+            {content()}
+        </BudgetSection>
+    );
+}
 
-            {adding && (
-                <TransactionForm
-                    travelId={travelId}
-                    onCancel={() => setAdding(false)}
-                    onAdded={(transaction) => {
-                        setAdding(false);
-                        setKitty((current) => summarize([transaction, ...(current?.transactions ?? [])]));
-                    }}
-                />
-            )}
-
-            <div className="space-y-2">
-                <span className="block uppercase text-dark text-sm">Historique</span>
-                {kitty.transactions.length === 0 ? (
-                    <p className="text-dark">Aucun mouvement pour le moment.</p>
-                ) : (
-                    <ul className="space-y-2">
-                        {kitty.transactions.map((transaction) => {
-                            const income = transaction.type === "income";
-                            return (
-                                <li key={transaction.id} className="bg-white/50 rounded-xl px-5 py-3 flex items-center justify-between gap-4">
-                                    <div className="flex items-center gap-3 min-w-0">
-                                        <span className={`${income ? "bg-green-600" : "bg-red-600"} size-8 shrink-0 rounded-full text-white font-bold flex items-center justify-center`}>
-                                            {income ? "+" : "−"}
-                                        </span>
-                                        <div className="min-w-0">
-                                            <span className="block font-bold truncate">{transaction.reason}</span>
-                                            <span className="block text-sm text-dark">
-                                                {authorOf(transaction)} · {formatDate(transaction.createdAt)}
-                                            </span>
-                                        </div>
-                                    </div>
-                                    <span className={`${income ? "text-green-700" : "text-red-600"} shrink-0 font-bold`}>
-                                        {income ? "+" : "−"} {euros.format(transaction.amount)}
-                                    </span>
-                                </li>
-                            );
-                        })}
-                    </ul>
-                )}
-            </div>
+export default function TravelBudget({ travelId }: { travelId: number }) {
+    return (
+        <div className="space-y-12">
+            <PersonalBudget travelId={travelId} />
+            <SharedKitty travelId={travelId} />
         </div>
     );
 }

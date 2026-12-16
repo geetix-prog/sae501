@@ -4,9 +4,9 @@ import TravelPanels from "./TravelPanels";
 
 export default function TravelDetail({ travel, points, activities, transports }: { travel: Travel; points: TravelPoint[]; activities: TravelActivity[]; transports: TravelTransport[] }) {
     return (
-        <div className="m-10">
+        <div className="px-4 pb-8 md:m-10 md:p-0">
             <TravelHeader key={`${travel.id}-${travel.title}-${travel.startDate}-${travel.endDate}-${travel.description}`} travel={travel} />
-            <div className="mt-8">
+            <div className="mt-6 md:mt-8">
                 <TravelPanels key={travel.id} travelId={travel.id} travelRange={{ start: travel.startDate, end: travel.endDate }} initialPoints={points} initialActivities={activities} initialTransports={transports} />
             </div>
         </div>

@@ -126,11 +126,11 @@ function ActivityItem({ travelId, activity, onRemoved }: { travelId: number; act
     };
 
     return (
-        <li className="bg-white text-foreground rounded-xl px-4 py-3 flex gap-4">
-            <div className="w-24 shrink-0 text-sm text-dark">
+        <li className="bg-white text-foreground rounded-xl px-4 py-3 flex flex-wrap md:flex-nowrap gap-x-4 gap-y-1">
+            <div className="w-full md:w-24 shrink-0 text-sm text-dark">
                 {startAt ? (
                     <>
-                        <span className="block font-bold first-letter:uppercase">{formatActivityDay(startAt)}</span>
+                        <span className="md:block font-bold first-letter:uppercase">{formatActivityDay(startAt)} </span>
                         <span>
                             {formatActivityTime(startAt)}
                             {endAt && ` - ${formatActivityTime(endAt)}`}
@@ -275,10 +275,10 @@ export default function TravelStepCard({ travelId, travelRange, point, activitie
     const { arrivalDate, departureDate } = point;
 
     return (
-        <div className={`${isStart ? "bg-dark" : "bg-secondary"} text-white rounded-2xl px-6 py-4`}>
-            <div className="flex items-center justify-between gap-4">
+        <div className={`${isStart ? "bg-dark" : "bg-secondary"} text-white rounded-2xl px-4 md:px-6 py-4`}>
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 md:gap-4">
                 <div className="min-w-0">
-                    <h4 className="text-2xl font-bold truncate">{point.name}</h4>
+                    <h4 className="text-xl md:text-2xl font-bold truncate">{point.name}</h4>
                     {editing ? (
                         <DatesForm
                             travelId={travelId}
@@ -314,7 +314,7 @@ export default function TravelStepCard({ travelId, travelRange, point, activitie
                     type="button"
                     onClick={() => setShowActivities((open) => !open)}
                     aria-expanded={showActivities}
-                    className={`${showActivities ? "bg-white text-foreground" : "bg-white/20"} shrink-0 hover:bg-white hover:text-foreground rounded-xl px-4 py-2 font-bold cursor-pointer transition-colors`}
+                    className={`${showActivities ? "bg-white text-foreground" : "bg-white/20"} shrink-0 self-start md:self-auto hover:bg-white hover:text-foreground rounded-xl px-4 py-2 font-bold cursor-pointer transition-colors`}
                 >
                     {showActivities ? "Masquer les activités" : `Voir les activités (${activities.length})`}
                 </button>

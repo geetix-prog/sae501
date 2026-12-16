@@ -16,7 +16,7 @@ import {
 import type { Request } from "express";
 import { and, asc, desc, eq, inArray, isNull, max } from "drizzle-orm";
 import { db } from "../database/index.js";
-import { activities, destinations, kittyTransactions, participations, planners, steps, transports, travels, users } from "../database/schema.js";
+import { activities, budgetCategories, budgetItems, budgets, destinations, kittyTransactions, participations, planners, steps, transports, travels, users } from "../database/schema.js";
 import { SESSION_COOKIE, getSessionUser } from "../auth/session.js";
 
 const isDate = (value: unknown): value is string =>
@@ -65,6 +65,22 @@ const transportFields = {
     toId: transports.arrivalStepId,
     mode: transports.mode,
 };
+
+const BUDGET_STATUSES = ["planned", "booked", "paid"] as const;
+type BudgetStatus = (typeof BUDGET_STATUSES)[number];
+const DEFAULT_BUDGET_CATEGORIES = ["Transport", "Hébergement", "Restauration", "Activités", "Équipement", "Autre"];
+
+const budgetItemFields = {
+    id: budgetItems.id,
+    label: budgetItems.label,
+    category: budgetCategories.category,
+    plannedAmount: budgetItems.plannedAmount,
+    actualAmount: budgetItems.actualAmount,
+    status: budgetItems.status,
+};
+
+const parseAmount = (value: unknown) => (typeof value === "number" ? Math.round(value * 100) / 100 : NaN);
+const isValidAmount = (value: number) => Number.isFinite(value) && value > 0 && value < 100_000_000;
 
 const KITTY_TYPES = ["income", "expense"] as const;
 type KittyType = (typeof KITTY_TYPES)[number];
@@ -513,6 +529,142 @@ export class TravelController {
         await db.delete(activities).where(eq(activities.id, activity.id));
 
         return { id: activity.id };
+    }
+
+    @Get(":travelId/budget")
+    async findBudget(
+        @Req() req: Request,
+        @Param("travelId", ParseIntPipe) travelId: number,
+    ) {
+        const { participationId } = await requireParticipant(req, travelId);
+
+        const [budget] = await db
+            .select({ id: budgets.id, maxAmount: budgets.maxAmount, currency: budgets.currency })
+            .from(budgets)
+            .where(eq(budgets.participationId, participationId));
+
+        const items = budget
+            ? await db
+                .select(budgetItemFields)
+                .from(budgetItems)
+                .innerJoin(budgetCategories, eq(budgetCategories.id, budgetItems.categoryId))
+                .where(eq(budgetItems.budgetId, budget.id))
+                .orderBy(asc(budgetItems.id))
+            : [];
+
+        const existing = await db.selectDistinct({ category: budgetCategories.category }).from(budgetCategories);
+        const categories = [...new Set([...DEFAULT_BUDGET_CATEGORIES, ...existing.map((row) => row.category)])];
+
+        return {
+            maxAmount: budget?.maxAmount ?? null,
+            currency: budget?.currency ?? "EUR",
+            items,
+            categories,
+        };
+    }
+
+    @Patch(":travelId/budget")
+    async updateBudget(
+        @Req() req: Request,
+        @Param("travelId", ParseIntPipe) travelId: number,
+        @Body() body: { maxAmount?: number | null },
+    ) {
+        const { participationId } = await requireParticipant(req, travelId);
+
+        const maxAmount = body?.maxAmount === null ? null : parseAmount(body?.maxAmount);
+        if (maxAmount !== null && !isValidAmount(maxAmount)) throw new BadRequestException("Montant invalide");
+
+        const [budget] = await db
+            .insert(budgets)
+            .values({ participationId, maxAmount })
+            .onConflictDoUpdate({ target: budgets.participationId, set: { maxAmount } })
+            .returning({ maxAmount: budgets.maxAmount, currency: budgets.currency });
+
+        return budget;
+    }
+
+    @Post(":travelId/budget/items")
+    async addBudgetItem(
+        @Req() req: Request,
+        @Param("travelId", ParseIntPipe) travelId: number,
+        @Body() body: { label?: string; category?: string; amount?: number; status?: string },
+    ) {
+        const { participationId } = await requireParticipant(req, travelId);
+
+        const label = typeof body?.label === "string" ? body.label.trim() : "";
+        const category = typeof body?.category === "string" ? body.category.trim() : "";
+        const amount = parseAmount(body?.amount);
+        const status = body?.status;
+
+        if (!label) throw new BadRequestException("Libellé manquant");
+        if (label.length > 255) throw new BadRequestException("Libellé trop long (255 caractères max)");
+        if (!category || category.length > 100) throw new BadRequestException("Catégorie invalide");
+        if (!isValidAmount(amount)) throw new BadRequestException("Montant invalide");
+        if (!BUDGET_STATUSES.includes(status as BudgetStatus)) throw new BadRequestException("Statut invalide");
+
+        return db.transaction(async (tx) => {
+            let [budget] = await tx
+                .select({ id: budgets.id })
+                .from(budgets)
+                .where(eq(budgets.participationId, participationId));
+
+            if (!budget) {
+                [budget] = await tx.insert(budgets).values({ participationId }).returning({ id: budgets.id });
+            }
+
+            let [categoryRow] = await tx
+                .select({ id: budgetCategories.id })
+                .from(budgetCategories)
+                .where(eq(budgetCategories.category, category))
+                .orderBy(asc(budgetCategories.subcategory), asc(budgetCategories.id))
+                .limit(1);
+
+            if (!categoryRow) {
+                if (!DEFAULT_BUDGET_CATEGORIES.includes(category)) throw new BadRequestException("Catégorie invalide");
+                [categoryRow] = await tx.insert(budgetCategories).values({ category }).returning({ id: budgetCategories.id });
+            }
+
+            const [created] = await tx
+                .insert(budgetItems)
+                .values({
+                    budgetId: budget.id,
+                    categoryId: categoryRow.id,
+                    label,
+                    plannedAmount: amount,
+                    actualAmount: status === "paid" ? amount : null,
+                    status,
+                })
+                .returning({ id: budgetItems.id });
+
+            const [item] = await tx
+                .select(budgetItemFields)
+                .from(budgetItems)
+                .innerJoin(budgetCategories, eq(budgetCategories.id, budgetItems.categoryId))
+                .where(eq(budgetItems.id, created.id));
+
+            return item;
+        });
+    }
+
+    @Delete(":travelId/budget/items/:itemId")
+    async removeBudgetItem(
+        @Req() req: Request,
+        @Param("travelId", ParseIntPipe) travelId: number,
+        @Param("itemId", ParseIntPipe) itemId: number,
+    ) {
+        const { participationId } = await requireParticipant(req, travelId);
+
+        const [item] = await db
+            .select({ id: budgetItems.id })
+            .from(budgetItems)
+            .innerJoin(budgets, eq(budgets.id, budgetItems.budgetId))
+            .where(and(eq(budgetItems.id, itemId), eq(budgets.participationId, participationId)));
+
+        if (!item) throw new NotFoundException("Dépense introuvable");
+
+        await db.delete(budgetItems).where(eq(budgetItems.id, item.id));
+
+        return { id: item.id };
     }
 
     @Get(":travelId/kitty")

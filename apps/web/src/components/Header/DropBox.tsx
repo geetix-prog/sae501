@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
+import { links } from "./NavLinks";
 import { post } from "@/lib/api";
 
 type DropBoxProps = {
@@ -14,6 +15,7 @@ export default function DropBox({ initials, email }: DropBoxProps) {
     const [open, setOpen] = useState(false);
     const ref = useRef<HTMLDivElement>(null);
     const router = useRouter();
+    const pathname = usePathname();
 
     useEffect(() => {
         if (!open) return;
@@ -50,7 +52,7 @@ export default function DropBox({ initials, email }: DropBoxProps) {
                 onClick={() => setOpen((open) => !open)}
                 aria-haspopup="menu"
                 aria-expanded={open}
-                className="p-3 text-lg rounded-xl bg-accent cursor-pointer"
+                className="h-11 w-11 md:h-auto md:w-auto md:p-3 text-lg rounded-xl bg-accent cursor-pointer"
             >
                 {initials}
             </button>
@@ -61,6 +63,18 @@ export default function DropBox({ initials, email }: DropBoxProps) {
                     className="absolute right-0 top-full mt-2 z-20 w-56 rounded-2xl border border-black/10 bg-background p-2 shadow-lg"
                 >
                     <p className="truncate px-3 py-2 text-sm text-dark">{email}</p>
+                    {links.map(({ href, label }) => (
+                        <Link
+                            key={href}
+                            href={href}
+                            role="menuitem"
+                            aria-current={pathname.startsWith(href) ? "page" : undefined}
+                            onClick={() => setOpen(false)}
+                            className={`${pathname.startsWith(href) ? "text-secondary font-bold" : ""} block rounded-xl px-3 py-2 hover:bg-black/5 md:hidden`}
+                        >
+                            {label}
+                        </Link>
+                    ))}
                     <Link
                         href="/account"
                         role="menuitem"

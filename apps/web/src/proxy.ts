@@ -16,7 +16,7 @@ export async function proxy(request: NextRequest) {
         });
 
         if (res.ok) {
-            return NextResponse.redirect(new URL("/", request.url));
+            return NextResponse.redirect(new URL("/travel", request.url));
         }
 
         if (res.status === 401) {

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { del } from "@/lib/api";
+import Image from "next/image";
 import Calendar from "@/assets/calendar.svg";
 import TravelForm from "./TravelSelector/TravelForm";
 import type { Travel } from "./TravelSelector/TravelElement";
@@ -46,21 +47,21 @@ export default function TravelHeader({ travel }: { travel: Travel }) {
     }
 
     return (
-        <div className="flex items-start justify-between gap-6">
+        <div className="flex flex-col-reverse md:flex-row md:items-start md:justify-between gap-3 md:gap-6">
             <div className="min-w-0">
                 {(travel.startDate || travel.endDate) && (
                     <div className="flex gap-2">
-                        <img src={Calendar.src} alt="" />
+                        <Image src={Calendar} alt="" />
                         <p className="text-dark">{formatDate(travel.startDate)} - {formatDate(travel.endDate)}</p>
                     </div>
                 )}
-                <h3 className="text-dark text-5xl font-bold">{travel.title}</h3>
+                <h3 className="text-dark text-3xl md:text-5xl font-bold wrap-break-word">{travel.title}</h3>
                 {travel.description && <p className="text-dark mt-3 whitespace-pre-line">{travel.description}</p>}
             </div>
-            <div className="shrink-0 flex flex-col items-end gap-2">
+            <div className="shrink-0 flex flex-col md:items-end gap-2">
                 {confirming ? (
-                    <div className="flex items-center gap-2">
-                        <span className="text-dark">Supprimer ce voyage et tout son contenu ?</span>
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-dark w-full md:w-auto">Supprimer ce voyage et tout son contenu ?</span>
                         <button
                             type="button"
                             onClick={() => setConfirming(false)}

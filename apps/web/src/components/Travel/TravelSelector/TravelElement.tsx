@@ -50,9 +50,10 @@ export default function TravelElement({ travel, selected = false }: { travel: Tr
         <Link
             href={`/travel?id=${travel.id}`}
             scroll={false}
-            className={`${selected ? "bg-secondary text-white" : "bg-white/50"} cursor-pointer hover:bg-secondary w-full rounded-2xl py-5 px-5 flex flex-col space-y-2 hover:text-white transition-colors duration-250`}
+            aria-current={selected ? "page" : undefined}
+            className={`${selected ? "bg-secondary text-white" : "bg-white/50"} cursor-pointer hover:bg-secondary w-60 md:w-full shrink-0 snap-start rounded-2xl py-4 px-5 md:py-5 flex flex-col space-y-2 hover:text-white transition-colors duration-250`}
         >
-            <h3 className="text-xl font-black">{travel.title}</h3>
+            <h3 className="text-xl font-black truncate">{travel.title}</h3>
             {travel.startDate && travel.endDate && (
                 <p>
                     {formatDate(travel.startDate)} - {formatDate(travel.endDate)}

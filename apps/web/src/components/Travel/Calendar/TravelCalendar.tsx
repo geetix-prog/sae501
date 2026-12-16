@@ -105,7 +105,7 @@ export default function TravelCalendar({ travelRange, points, activities }: Trav
                 >
                     ←
                 </button>
-                <h4 className="text-2xl font-bold text-dark capitalize">
+                <h4 className="text-xl md:text-2xl font-bold text-dark capitalize">
                     {month.toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}
                 </h4>
                 <button
@@ -140,7 +140,7 @@ export default function TravelCalendar({ travelRange, points, activities }: Trav
                                     <div
                                         key={`bg-${key}`}
                                         style={{ gridColumn: index + 1, gridRow: "1 / -1" }}
-                                        className={`${inTrip(key) ? "bg-white" : ""} ${outside ? "opacity-40" : ""} border-t border-l first:border-l-0 border-dark/10 min-h-28`}
+                                        className={`${inTrip(key) ? "bg-white" : ""} ${outside ? "opacity-40" : ""} border-t border-l first:border-l-0 border-dark/10 min-h-20 md:min-h-28`}
                                     />
                                 );
                             })}
@@ -152,7 +152,7 @@ export default function TravelCalendar({ travelRange, points, activities }: Trav
                                     <div
                                         key={`num-${key}`}
                                         style={{ gridColumn: index + 1, gridRow: 1 }}
-                                        className={`${outside ? "opacity-40" : ""} px-2 pt-1 text-sm`}
+                                        className={`${outside ? "opacity-40" : ""} px-0.5 md:px-2 pt-1 text-xs md:text-sm text-center md:text-left`}
                                     >
                                         <span className={`${key === today ? "bg-primary text-white" : ""} inline-flex size-6 items-center justify-center rounded-full`}>
                                             {day.getDate()}
@@ -165,7 +165,7 @@ export default function TravelCalendar({ travelRange, points, activities }: Trav
                                 <div
                                     key={`seg-${point.id}`}
                                     style={{ gridColumn: `${start + 1} / ${end + 2}`, gridRow: lane + 2 }}
-                                    className={`${colorOf(point.id)} text-white text-sm font-bold rounded-lg mx-1 px-2 py-0.5 truncate`}
+                                    className={`${colorOf(point.id)} text-white text-xs md:text-sm font-bold rounded-md md:rounded-lg mx-0.5 md:mx-1 px-1 md:px-2 py-0.5 truncate`}
                                     title={point.name}
                                 >
                                     {point.name}
@@ -186,7 +186,7 @@ export default function TravelCalendar({ travelRange, points, activities }: Trav
                                             <li
                                                 key={activity.id}
                                                 title={[activity.title, activity.address].filter(Boolean).join(" · ")}
-                                                className="flex items-center gap-1 text-xs min-w-0"
+                                                className="flex flex-col md:flex-row md:items-center md:gap-1 text-[10px] md:text-xs min-w-0"
                                             >
                                                 {activity.startAt && <span className="text-dark shrink-0">{formatTime(activity.startAt)}</span>}
                                                 <span className="truncate">{activity.title}</span>

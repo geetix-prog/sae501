@@ -244,7 +244,7 @@ function NewPointForm({ travelId, draft, onAdded, onCancel }: { travelId: number
     };
 
     return (
-        <form onSubmit={submit} className="absolute top-3 right-3 z-1000 w-64 bg-white rounded-2xl shadow-lg p-4 flex flex-col gap-2">
+        <form onSubmit={submit} className="absolute top-3 right-3 left-14 md:left-auto z-1000 md:w-64 bg-white rounded-2xl shadow-lg p-4 flex flex-col gap-2">
             <span className="font-bold">Nouveau point</span>
             {draft.country && <span className="text-sm text-dark">{draft.country}</span>}
             <input
@@ -328,7 +328,7 @@ function ModeSwitch({ travelId, leg, onChanged }: { travelId: number; leg: Route
     };
 
     return (
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
             <div role="group" aria-label="Mode de transport" className="flex bg-white/60 rounded-lg p-0.5">
                 {MODES.map(({ mode, label }) => (
                     <button
@@ -378,7 +378,7 @@ export default function TravelMap({ travelId, travelRange, points, activities, t
             <SearchBar onSelect={selectResult} />
             <p className="text-sm text-dark">Recherchez un lieu ou cliquez sur la carte pour ajouter un point.</p>
             <div className="relative">
-                <MapContainer ref={setMap} {...view} scrollWheelZoom className="h-125 w-full rounded-2xl z-0">
+                <MapContainer ref={setMap} {...view} scrollWheelZoom className="h-80 md:h-125 w-full rounded-2xl z-0">
                     <TileLayer
                         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
                         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
@@ -432,7 +432,7 @@ export default function TravelMap({ travelId, travelRange, points, activities, t
                         return (
                             <Fragment key={point.id}>
                                 {leg && (
-                                    <div className="flex items-center gap-3 pl-6 text-sm text-dark">
+                                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-4 md:pl-6 text-sm text-dark">
                                         <span aria-hidden="true" className="h-6 border-l-2 border-dashed border-secondary/60" />
                                         <ModeSwitch travelId={travelId} leg={leg} onChanged={onTransportChanged} />
                                         <LegSummary leg={leg} />

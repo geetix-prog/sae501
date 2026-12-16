@@ -1,78 +1,83 @@
 "use client"
 
 import { FormEvent, useState } from "react";
+import { useRouter } from "next/navigation";
 import { post } from "@/lib/api"
-import FloatingInput from "@/components/FloatingInput"; 
+import FloatingInput from "@/components/FloatingInput";
 
-export default function Home() {
+type Mode = "login" | "register";
+
+const credentials = (form: HTMLFormElement) => {
+    const formData = new FormData(form);
+    return {
+        email: String(formData.get('email') ?? ''),
+        password: String(formData.get('password') ?? ''),
+    };
+};
+
+export default function LoginPage() {
+    const router = useRouter();
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
-    const [toggle, setToggle] = useState(false);
+    const [mode, setMode] = useState<Mode>("login");
 
     const toggleAuth = () => {
-        setToggle((toggle) => !toggle);
-    }
+        setMode((current) => (current === "login" ? "register" : "login"));
+        setError('');
+    };
 
-    const handleSubmitRegister = async (e: FormEvent<HTMLFormElement>) => {
+    const submit = (action: Mode) => async (e: FormEvent<HTMLFormElement>) => {
         e.preventDefault();
         setLoading(true);
         setError('');
 
-        const formData = new FormData(e.currentTarget);
+        const body = credentials(e.currentTarget);
 
         try {
-            await post('auth/register', {
-                email: String(formData.get('email') ?? ''),
-                password: String(formData.get('password') ?? ''),
-            });
+            if (action === "register") await post('auth/register', body);
+            await post('auth/login', body);
+            router.push('/travel');
+            router.refresh();
         } catch (err) {
             setError(err instanceof Error ? err.message : 'Une erreur est survenue');
-        } finally {
             setLoading(false);
         }
     };
 
-    const handleSubmitLogin = async (e: FormEvent<HTMLFormElement>) => {
-        e.preventDefault();
-        setLoading(true);
-        setError('');
-
-        const formData = new FormData(e.currentTarget);
-
-        try {
-            await post('auth/login', {
-                email: String(formData.get('email') ?? ''),
-                password: String(formData.get('password') ?? ''),
-            });
-        } catch (err) {
-            setError(err instanceof Error ? err.message : 'Une erreur est survenue');
-        } finally {
-            setLoading(false);
-        }
-    };
+    const forms: { key: Mode; title: string; passwordComplete: string; switchLabel: string }[] = [
+        { key: "register", title: "Inscription", passwordComplete: "new-password", switchLabel: "Déjà un compte ? Se connecter" },
+        { key: "login", title: "Connexion", passwordComplete: "current-password", switchLabel: "Pas encore de compte ? S'inscrire" },
+    ];
 
     return (
-        <div>
-            <div onClick={toggleAuth} className={`cursor-pointer absolute left-0 z-10 bg-secondary h-screen w-1/2 flex flex-col items-center justify-center space-y-10 transition-transform duration-1000 ease-in-out ${toggle ? 'translate-x-full' : 'translate-x-0'}`}>
-                <h1 className="text-background uppercase font-black text-5xl tracking-normal">feelease</h1>
+        <div className="relative min-h-screen flex flex-col md:block overflow-hidden">
+            <div
+                onClick={toggleAuth}
+                className={`md:cursor-pointer md:absolute md:left-0 md:top-0 z-10 bg-secondary px-6 py-10 md:p-0 md:h-screen md:w-1/2 flex flex-col items-center justify-center text-center space-y-4 md:space-y-10 md:transition-transform md:duration-1000 md:ease-in-out ${mode === "register" ? "md:translate-x-full" : "md:translate-x-0"}`}
+            >
+                <h1 className="text-background uppercase font-black text-4xl md:text-5xl tracking-normal">feelease</h1>
                 <p className="text-background font-medium">Votre planificateur de voyage personnel ou collaboratif.</p>
-                <span className="text-accent italic">Cliquez pour vous {toggle ? "connecter" : "inscrire"}</span>
+                <span className="hidden md:inline text-accent italic">Cliquez pour vous {mode === "register" ? "connecter" : "inscrire"}</span>
             </div>
-            <div className="w-full h-screen flex">
-                <form onSubmit={handleSubmitRegister} className="w-1/2 h-screen flex flex-col items-center justify-center space-y-5">
-                    <h2 className="text-3xl font-bold text-secondary">Inscription</h2>
-                    <FloatingInput className="w-1/2" id="register-email" label="Email" type="email" name="email" autoComplete="email" required />
-                    <FloatingInput className="w-1/2" id="register-password" label="Mot de passe" type="password" name="password" autoComplete="new-password" required />
-                    <button type="submit" disabled={loading} className="cursor-pointer uppercase font-semibold text-accent bg-secondary px-3 py-2 rounded-2xl">envoyer</button>
-                    {error && <p role="alert">{error}</p>}
-                </form>
-                <form onSubmit={handleSubmitLogin} className="w-1/2 h-screen flex flex-col items-center justify-center space-y-5">
-                    <h2 className="text-3xl font-bold text-secondary">Connexion</h2>
-                    <FloatingInput className="w-1/2" id="login-email" label="Email" type="email" name="email" autoComplete="email" required />
-                    <FloatingInput className="w-1/2" id="login-password" label="Mot de passe" type="password" name="password" autoComplete="current-password" required />
-                    <button type="submit" disabled={loading} className="cursor-pointer uppercase font-semibold text-accent bg-secondary px-3 py-2 rounded-2xl">envoyer</button>
-                    {error && <p role="alert">{error}</p>}
-                </form>
+            <div className="w-full flex-1 md:h-screen flex">
+                {forms.map((form) => (
+                    <form
+                        key={form.key}
+                        onSubmit={submit(form.key)}
+                        className={`${mode === form.key ? "flex" : "hidden"} md:flex w-full md:w-1/2 md:h-screen flex-col items-center justify-start md:justify-center space-y-5 px-6 py-10`}
+                    >
+                        <h2 className="text-3xl font-bold text-secondary">{form.title}</h2>
+                        <FloatingInput className="w-full max-w-sm" id={`${form.key}-email`} label="Email" type="email" name="email" autoComplete="email" required />
+                        <FloatingInput className="w-full max-w-sm" id={`${form.key}-password`} label="Mot de passe" type="password" name="password" autoComplete={form.passwordComplete} required />
+                        <button type="submit" disabled={loading} className="cursor-pointer uppercase font-semibold text-accent bg-secondary px-3 py-2 rounded-2xl disabled:opacity-50">
+                            {loading ? "…" : "envoyer"}
+                        </button>
+                        {error && mode === form.key && <p role="alert" className="text-red-600 text-center">{error}</p>}
+                        <button type="button" onClick={toggleAuth} className="md:hidden text-secondary underline cursor-pointer">
+                            {form.switchLabel}
+                        </button>
+                    </form>
+                ))}
             </div>
         </div>
     );

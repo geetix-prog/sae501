@@ -20,11 +20,11 @@ async function TravelContent({ searchParams }: { searchParams: SearchParams }) {
         : [null, null, null];
 
     return (
-        <div className="w-full flex">
-            <div className="w-1/4">
+        <div className="w-full flex flex-col md:flex-row">
+            <div className="w-full md:w-1/4 md:min-w-64 shrink-0">
                 <TravelsList travels={travels} selectedId={currentTravel?.id ?? null} />
             </div>
-            <div className="w-3/4 m-5">
+            <div className="min-w-0 flex-1 md:m-5">
                 {currentTravel ? (
                     <TravelDetail travel={currentTravel} points={points ?? []} activities={activities ?? []} transports={transports ?? []} />
                 ) : (

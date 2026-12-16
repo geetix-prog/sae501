@@ -9,7 +9,7 @@ import type { TravelActivity, TravelPoint, TravelRange, TravelTransport } from "
 
 const TravelMap = dynamic(() => import("./Map/TravelMap"), {
     ssr: false,
-    loading: () => <div className="h-125 w-full rounded-2xl bg-white/50 flex items-center justify-center text-dark">Chargement de la carte…</div>,
+    loading: () => <div className="h-80 md:h-125 w-full rounded-2xl bg-white/50 flex items-center justify-center text-dark">Chargement de la carte…</div>,
 });
 
 const panels = [
@@ -37,13 +37,13 @@ export default function TravelPanels({ travelId, travelRange, initialPoints, ini
 
     return (
         <div className="space-y-4">
-            <div className="flex gap-2 bg-white/25 rounded-2xl p-2">
+            <div className="flex gap-1 md:gap-2 bg-white/25 rounded-2xl p-1 md:p-2">
                 {panels.map((panel) => (
                     <button
                         key={panel.key}
                         type="button"
                         onClick={() => setActive(panel.key)}
-                        className={`${active === panel.key ? "bg-secondary text-white" : "hover:bg-secondary/20"} flex-1 cursor-pointer rounded-xl py-2 px-4 font-bold transition-colors duration-250`}
+                        className={`${active === panel.key ? "bg-secondary text-white" : "hover:bg-secondary/20"} flex-1 cursor-pointer rounded-xl py-2 px-1 md:px-4 text-sm md:text-base font-bold transition-colors duration-250`}
                     >
                         {panel.label}
                     </button>
