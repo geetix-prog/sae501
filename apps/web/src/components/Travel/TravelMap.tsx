@@ -284,9 +284,11 @@ type TravelMapProps = {
     onAdded: (point: TravelPoint) => void;
     onRemoved: (id: number) => void;
     onUpdated: (point: Pick<TravelPoint, "id" | "arrivalDate" | "departureDate">) => void;
+    onActivityAdded: (activity: TravelActivity) => void;
+    onActivityRemoved: (id: number) => void;
 };
 
-export default function TravelMap({ travelId, travelRange, points, activities, onAdded, onRemoved, onUpdated }: TravelMapProps) {
+export default function TravelMap({ travelId, travelRange, points, activities, onAdded, onRemoved, onUpdated, onActivityAdded, onActivityRemoved }: TravelMapProps) {
     const [map, setMap] = useState<L.Map | null>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
 
@@ -351,6 +353,8 @@ export default function TravelMap({ travelId, travelRange, points, activities, o
                             suggestedArrival={points[index - 1]?.departureDate ?? travelRange.start}
                             isStart={point.id === located[0]?.id}
                             onUpdated={onUpdated}
+                            onActivityAdded={onActivityAdded}
+                            onActivityRemoved={onActivityRemoved}
                         />
                     ))}
                 </div>

@@ -8,6 +8,7 @@ import {
     budgets,
     destinations,
     invitations,
+    kittyTransactions,
     messages,
     participations,
     planners,
@@ -30,7 +31,8 @@ async function main() {
     if (reset) {
         await db.execute(sql`
             TRUNCATE travels, participations, invitations, messages, budgets, budget_items,
-                     budget_categories, planners, tasks, destinations, steps, transports, activities
+                     budget_categories, planners, tasks, destinations, steps, transports, activities,
+                     kitty_transactions
             RESTART IDENTITY CASCADE
         `);
         await db.delete(users).where(inArray(users.email, fakeUsers.map((u) => u.email)));
@@ -212,6 +214,14 @@ async function main() {
                 { participationId: meRome.id, maxAmount: 500, currency: 'EUR' },
             ])
             .returning();
+
+        await tx.insert(kittyTransactions).values([
+            { travelId: portugal.id, participationId: mePortugal.id, type: 'income', amount: 200, reason: 'Ma part pour le road trip' },
+            { travelId: portugal.id, participationId: alicePortugal.id, type: 'income', amount: 200, reason: "Part d'Alice" },
+            { travelId: portugal.id, participationId: alicePortugal.id, type: 'expense', amount: 186.4, reason: 'Location de la voiture' },
+            { travelId: romeTrip.id, participationId: aliceRome.id, type: 'income', amount: 100, reason: 'Avance pour les billets' },
+            { travelId: romeTrip.id, participationId: meRome.id, type: 'expense', amount: 48, reason: 'Billets Colisée x2' },
+        ]);
 
         await tx.insert(budgetItems).values([
             { budgetId: myPortugalBudget.id, categoryId: train.id, label: 'Train Lisbonne → Porto', plannedAmount: 35, actualAmount: 31.5, status: 'paid', bookingReference: 'CP-48213' },

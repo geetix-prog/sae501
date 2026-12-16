@@ -69,3 +69,7 @@ CATEGORIE_BUDGET: id_categorie, categorie, sous_categorie
 ACTIVITE: id_activite, titre, categorie, description, date_debut, date_fin, adresse
 :
 :
+
+ALIMENTER, 0N VOYAGE, 11 MOUVEMENT_CAGNOTTE
+MOUVEMENT_CAGNOTTE: id_mouvement, type_mouvement, montant, motif, date_mouvement
+EFFECTUER, 0N PARTICIPATION, 01 MOUVEMENT_CAGNOTTE

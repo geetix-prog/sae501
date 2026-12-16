@@ -55,10 +55,12 @@ export default function TravelPanels({ travelId, travelRange, initialPoints, ini
                         setActivities((current) => current.filter((activity) => activity.stepId !== id));
                     }}
                     onUpdated={(updated) => setPoints((current) => current.map((point) => (point.id === updated.id ? { ...point, ...updated } : point)))}
+                    onActivityAdded={(activity) => setActivities((current) => [...current, activity].sort((a, b) => (a.startAt ?? "\uffff").localeCompare(b.startAt ?? "\uffff")))}
+                    onActivityRemoved={(id) => setActivities((current) => current.filter((activity) => activity.id !== id))}
                 />
             )}
             {active === "calendar" && <TravelCalendar travelRange={travelRange} points={points} activities={activities} />}
-            {active === "budget" && <TravelBudget />}
+            {active === "budget" && <TravelBudget travelId={travelId} />}
             {active === "chat" && <TravelChat />}
         </div>
     );

@@ -14,9 +14,9 @@ import {
     UnauthorizedException,
 } from "@nestjs/common";
 import type { Request } from "express";
-import { and, asc, eq, isNull, max } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, max } from "drizzle-orm";
 import { db } from "../database/index.js";
-import { activities, destinations, participations, planners, steps, travels } from "../database/schema.js";
+import { activities, destinations, kittyTransactions, participations, planners, steps, travels, users } from "../database/schema.js";
 import { SESSION_COOKIE, getSessionUser } from "../auth/session.js";
 
 const isDate = (value: unknown): value is string =>
@@ -33,8 +33,22 @@ async function requireParticipant(req: Request, travelId: number) {
 
     if (!participation) throw new ForbiddenException("Vous ne participez pas à ce voyage");
 
-    return user;
+    return { user, participationId: participation.id };
 }
+
+const KITTY_TYPES = ["income", "expense"] as const;
+type KittyType = (typeof KITTY_TYPES)[number];
+
+const kittyTransactionFields = {
+    id: kittyTransactions.id,
+    type: kittyTransactions.type,
+    amount: kittyTransactions.amount,
+    reason: kittyTransactions.reason,
+    createdAt: kittyTransactions.createdAt,
+    authorFirstName: users.firstName,
+    authorName: users.name,
+    authorEmail: users.email,
+};
 
 @Controller("travel")
 export class TravelController {
@@ -243,5 +257,139 @@ export class TravelController {
             .innerJoin(planners, eq(planners.id, steps.plannerId))
             .where(and(eq(planners.travelId, travelId), eq(planners.type, "shared")))
             .orderBy(asc(activities.startAt));
+    }
+
+    @Post(":travelId/points/:pointId/activities")
+    async addActivity(
+        @Req() req: Request,
+        @Param("travelId", ParseIntPipe) travelId: number,
+        @Param("pointId", ParseIntPipe) pointId: number,
+        @Body() body: { title?: string; category?: string | null; description?: string | null; startAt?: string | null; endAt?: string | null; address?: string | null },
+    ) {
+        await requireParticipant(req, travelId);
+
+        const optional = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
+
+        const title = typeof body?.title === "string" ? body.title.trim() : "";
+        const category = optional(body?.category);
+        const description = optional(body?.description);
+        const address = optional(body?.address);
+        const startAt = body?.startAt ? new Date(body.startAt) : null;
+        const endAt = body?.endAt ? new Date(body.endAt) : null;
+
+        if (!title) throw new BadRequestException("Titre manquant");
+        if (title.length > 255) throw new BadRequestException("Titre trop long (255 caractères max)");
+        if (category && category.length > 100) throw new BadRequestException("Catégorie trop longue (100 caractères max)");
+        if ((startAt && Number.isNaN(startAt.getTime())) || (endAt && Number.isNaN(endAt.getTime()))) {
+            throw new BadRequestException("Horaires invalides");
+        }
+        if (endAt && !startAt) throw new BadRequestException("Une heure de fin nécessite une heure de début");
+        if (startAt && endAt && endAt < startAt) throw new BadRequestException("La fin doit être après le début");
+
+        const [step] = await db
+            .select({ id: steps.id })
+            .from(steps)
+            .innerJoin(planners, eq(planners.id, steps.plannerId))
+            .where(and(eq(steps.id, pointId), eq(planners.travelId, travelId), eq(planners.type, "shared")));
+
+        if (!step) throw new NotFoundException("Point introuvable");
+
+        const [created] = await db
+            .insert(activities)
+            .values({ stepId: step.id, title, category, description, startAt, endAt, address })
+            .returning({
+                id: activities.id,
+                stepId: activities.stepId,
+                title: activities.title,
+                category: activities.category,
+                description: activities.description,
+                startAt: activities.startAt,
+                endAt: activities.endAt,
+                address: activities.address,
+            });
+
+        return created;
+    }
+
+    @Delete(":travelId/activities/:activityId")
+    async removeActivity(
+        @Req() req: Request,
+        @Param("travelId", ParseIntPipe) travelId: number,
+        @Param("activityId", ParseIntPipe) activityId: number,
+    ) {
+        await requireParticipant(req, travelId);
+
+        const [activity] = await db
+            .select({ id: activities.id })
+            .from(activities)
+            .innerJoin(steps, eq(steps.id, activities.stepId))
+            .innerJoin(planners, eq(planners.id, steps.plannerId))
+            .where(and(eq(activities.id, activityId), eq(planners.travelId, travelId), eq(planners.type, "shared")));
+
+        if (!activity) throw new NotFoundException("Activité introuvable");
+
+        await db.delete(activities).where(eq(activities.id, activity.id));
+
+        return { id: activity.id };
+    }
+
+    @Get(":travelId/kitty")
+    async findKitty(
+        @Req() req: Request,
+        @Param("travelId", ParseIntPipe) travelId: number,
+    ) {
+        await requireParticipant(req, travelId);
+
+        const transactions = await db
+            .select(kittyTransactionFields)
+            .from(kittyTransactions)
+            .leftJoin(participations, eq(participations.id, kittyTransactions.participationId))
+            .leftJoin(users, eq(users.id, participations.userId))
+            .where(eq(kittyTransactions.travelId, travelId))
+            .orderBy(desc(kittyTransactions.createdAt), desc(kittyTransactions.id));
+
+        const income = transactions.filter((t) => t.type === "income").reduce((sum, t) => sum + t.amount, 0);
+        const expense = transactions.filter((t) => t.type === "expense").reduce((sum, t) => sum + t.amount, 0);
+
+        return {
+            balance: Math.round((income - expense) * 100) / 100,
+            income: Math.round(income * 100) / 100,
+            expense: Math.round(expense * 100) / 100,
+            transactions,
+        };
+    }
+
+    @Post(":travelId/kitty")
+    async addKittyTransaction(
+        @Req() req: Request,
+        @Param("travelId", ParseIntPipe) travelId: number,
+        @Body() body: { type?: string; amount?: number; reason?: string },
+    ) {
+        const { participationId } = await requireParticipant(req, travelId);
+
+        const type = body?.type;
+        const amount = typeof body?.amount === "number" ? Math.round(body.amount * 100) / 100 : NaN;
+        const reason = typeof body?.reason === "string" ? body.reason.trim() : "";
+
+        if (!KITTY_TYPES.includes(type as KittyType)) throw new BadRequestException("Type de mouvement invalide");
+        if (!Number.isFinite(amount) || amount <= 0 || amount >= 100_000_000) {
+            throw new BadRequestException("Montant invalide");
+        }
+        if (!reason) throw new BadRequestException("Motif manquant");
+        if (reason.length > 255) throw new BadRequestException("Motif trop long (255 caractères max)");
+
+        const [created] = await db
+            .insert(kittyTransactions)
+            .values({ travelId, participationId, type: type as KittyType, amount, reason })
+            .returning({ id: kittyTransactions.id });
+
+        const [transaction] = await db
+            .select(kittyTransactionFields)
+            .from(kittyTransactions)
+            .leftJoin(participations, eq(participations.id, kittyTransactions.participationId))
+            .leftJoin(users, eq(users.id, participations.userId))
+            .where(eq(kittyTransactions.id, created.id));
+
+        return transaction;
     }
 }

@@ -115,6 +115,19 @@ export const budgetItems = pgTable('budget_items', {
     notes: text('notes'),
 });
 
+export const kittyTransactions = pgTable('kitty_transactions', {
+    id: serial('id').primaryKey(),
+    travelId: integer('travel_id')
+        .notNull()
+        .references(() => travels.id, { onDelete: 'cascade' }),
+    participationId: integer('participation_id')
+        .references(() => participations.id, { onDelete: 'set null' }),
+    type: varchar('type', { length: 20 }).notNull(),
+    amount: money('amount').notNull(),
+    reason: varchar('reason', { length: 255 }).notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const planners = pgTable('planners', {
     id: serial('id').primaryKey(),
     travelId: integer('travel_id')
