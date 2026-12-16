@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import TravelElement, { type Travel } from "./TravelElement";
-import NewTravelElement from "./NewTravelElement";
+import TravelForm from "./TravelForm";
 
 export default function TravelsList({ travels, selectedId }: { travels: Travel[]; selectedId: number | null }) {
     const router = useRouter();
@@ -22,9 +22,9 @@ export default function TravelsList({ travels, selectedId }: { travels: Travel[]
             )}
 
             {creating ? (
-                <NewTravelElement
+                <TravelForm
                     onCancel={() => setCreating(false)}
-                    onCreated={(travel) => {
+                    onSaved={(travel) => {
                         setCreating(false);
                         router.push(`/travel?id=${travel.id}`, { scroll: false });
                         router.refresh();

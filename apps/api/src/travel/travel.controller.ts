@@ -27,13 +27,33 @@ async function requireParticipant(req: Request, travelId: number) {
     if (!user) throw new UnauthorizedException("Non connecté");
 
     const [participation] = await db
-        .select({ id: participations.id })
+        .select({ id: participations.id, role: participations.role })
         .from(participations)
         .where(and(eq(participations.travelId, travelId), eq(participations.userId, user.id)));
 
     if (!participation) throw new ForbiddenException("Vous ne participez pas à ce voyage");
 
-    return { user, participationId: participation.id };
+    return { user, participationId: participation.id, role: participation.role };
+}
+
+type TravelBody = { title?: string; description?: string | null; startDate?: string | null; endDate?: string | null };
+
+function parseTravelBody(body: TravelBody | undefined) {
+    const title = typeof body?.title === "string" ? body.title.trim() : "";
+    const description = typeof body?.description === "string" && body.description.trim() ? body.description.trim() : null;
+    const startDate = body?.startDate || null;
+    const endDate = body?.endDate || null;
+
+    if (!title) throw new BadRequestException("Titre manquant");
+    if (title.length > 255) throw new BadRequestException("Titre trop long (255 caractères max)");
+    if ((startDate !== null && !isDate(startDate)) || (endDate !== null && !isDate(endDate))) {
+        throw new BadRequestException("Dates invalides");
+    }
+    if (startDate && endDate && endDate < startDate) {
+        throw new BadRequestException("La date de fin doit être après la date de début");
+    }
+
+    return { title, description, startDate, endDate };
 }
 
 const TRANSPORT_MODES = ["car", "train"] as const;
@@ -92,24 +112,12 @@ export class TravelController {
     @Post()
     async create(
         @Req() req: Request,
-        @Body() body: { title?: string; description?: string | null; startDate?: string | null; endDate?: string | null },
+        @Body() body: TravelBody,
     ) {
         const user = await getSessionUser(req.cookies[SESSION_COOKIE]);
         if (!user) throw new UnauthorizedException("Non connecté");
 
-        const title = typeof body?.title === "string" ? body.title.trim() : "";
-        const description = typeof body?.description === "string" && body.description.trim() ? body.description.trim() : null;
-        const startDate = body?.startDate || null;
-        const endDate = body?.endDate || null;
-
-        if (!title) throw new BadRequestException("Titre manquant");
-        if (title.length > 255) throw new BadRequestException("Titre trop long (255 caractères max)");
-        if ((startDate !== null && !isDate(startDate)) || (endDate !== null && !isDate(endDate))) {
-            throw new BadRequestException("Dates invalides");
-        }
-        if (startDate && endDate && endDate < startDate) {
-            throw new BadRequestException("La date de fin doit être après la date de début");
-        }
+        const { title, description, startDate, endDate } = parseTravelBody(body);
 
         return db.transaction(async (tx) => {
             const [travel] = await tx
@@ -125,6 +133,70 @@ export class TravelController {
             await tx.insert(planners).values({ travelId: travel.id, title: "Itinéraire", type: "shared" });
 
             return { ...travel, ...participation };
+        });
+    }
+
+    @Patch(":travelId")
+    async update(
+        @Req() req: Request,
+        @Param("travelId", ParseIntPipe) travelId: number,
+        @Body() body: TravelBody,
+    ) {
+        await requireParticipant(req, travelId);
+
+        const values = parseTravelBody(body);
+
+        const [updated] = await db
+            .update(travels)
+            .set(values)
+            .where(eq(travels.id, travelId))
+            .returning({
+                id: travels.id,
+                title: travels.title,
+                description: travels.description,
+                startDate: travels.startDate,
+                endDate: travels.endDate,
+            });
+
+        if (!updated) throw new NotFoundException("Voyage introuvable");
+
+        return updated;
+    }
+
+    @Delete(":travelId")
+    async remove(
+        @Req() req: Request,
+        @Param("travelId", ParseIntPipe) travelId: number,
+    ) {
+        const { role } = await requireParticipant(req, travelId);
+        if (role !== "owner") throw new ForbiddenException("Seul le créateur du voyage peut le supprimer");
+
+        return db.transaction(async (tx) => {
+            const travelSteps = await tx
+                .select({ destinationId: steps.destinationId })
+                .from(steps)
+                .innerJoin(planners, eq(planners.id, steps.plannerId))
+                .where(eq(planners.travelId, travelId));
+
+            const [deleted] = await tx
+                .delete(travels)
+                .where(eq(travels.id, travelId))
+                .returning({ id: travels.id });
+
+            if (!deleted) throw new NotFoundException("Voyage introuvable");
+
+            const destinationIds = [...new Set(travelSteps.map((step) => step.destinationId))];
+            if (destinationIds.length > 0) {
+                const stillUsed = await tx
+                    .select({ destinationId: steps.destinationId })
+                    .from(steps)
+                    .where(inArray(steps.destinationId, destinationIds));
+                const used = new Set(stillUsed.map((step) => step.destinationId));
+                const orphans = destinationIds.filter((id) => !used.has(id));
+                if (orphans.length > 0) await tx.delete(destinations).where(inArray(destinations.id, orphans));
+            }
+
+            return deleted;
         });
     }
 

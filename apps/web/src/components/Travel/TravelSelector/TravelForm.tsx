@@ -1,14 +1,20 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { post } from "@/lib/api";
+import { patch, post } from "@/lib/api";
 import type { Travel } from "./TravelElement";
 
-export default function NewTravelElement({ onCreated, onCancel }: { onCreated: (travel: Travel) => void; onCancel: () => void }) {
-    const [title, setTitle] = useState("");
-    const [startDate, setStartDate] = useState("");
-    const [endDate, setEndDate] = useState("");
-    const [description, setDescription] = useState("");
+type TravelFormProps = {
+    travel?: Pick<Travel, "id" | "title" | "description" | "startDate" | "endDate">;
+    onSaved: (travel: Travel) => void;
+    onCancel: () => void;
+};
+
+export default function TravelForm({ travel, onSaved, onCancel }: TravelFormProps) {
+    const [title, setTitle] = useState(travel?.title ?? "");
+    const [startDate, setStartDate] = useState(travel?.startDate ?? "");
+    const [endDate, setEndDate] = useState(travel?.endDate ?? "");
+    const [description, setDescription] = useState(travel?.description ?? "");
     const [pending, setPending] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
@@ -20,13 +26,14 @@ export default function NewTravelElement({ onCreated, onCancel }: { onCreated: (
         setPending(true);
         setError(null);
         try {
-            const travel = await post("travel", {
+            const values = {
                 title,
                 description,
                 startDate: startDate || null,
                 endDate: endDate || null,
-            });
-            onCreated(travel);
+            };
+            const saved = travel ? await patch(`travel/${travel.id}`, values) : await post("travel", values);
+            onSaved(saved);
         } catch (e) {
             setError(e instanceof Error ? e.message : "Une erreur est survenue");
             setPending(false);
@@ -75,7 +82,7 @@ export default function NewTravelElement({ onCreated, onCancel }: { onCreated: (
                     disabled={pending || !valid}
                     className="bg-white text-foreground rounded-lg px-3 py-1 font-bold cursor-pointer disabled:opacity-50"
                 >
-                    {pending ? "Création…" : "Créer"}
+                    {travel ? (pending ? "Enregistrement…" : "Enregistrer") : (pending ? "Création…" : "Créer")}
                 </button>
             </div>
         </form>
