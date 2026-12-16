@@ -79,6 +79,45 @@ export class TravelController {
             .where(eq(participations.userId, userId));
     }
 
+    @Post()
+    async create(
+        @Req() req: Request,
+        @Body() body: { title?: string; description?: string | null; startDate?: string | null; endDate?: string | null },
+    ) {
+        const user = await getSessionUser(req.cookies[SESSION_COOKIE]);
+        if (!user) throw new UnauthorizedException("Non connecté");
+
+        const title = typeof body?.title === "string" ? body.title.trim() : "";
+        const description = typeof body?.description === "string" && body.description.trim() ? body.description.trim() : null;
+        const startDate = body?.startDate || null;
+        const endDate = body?.endDate || null;
+
+        if (!title) throw new BadRequestException("Titre manquant");
+        if (title.length > 255) throw new BadRequestException("Titre trop long (255 caractères max)");
+        if ((startDate !== null && !isDate(startDate)) || (endDate !== null && !isDate(endDate))) {
+            throw new BadRequestException("Dates invalides");
+        }
+        if (startDate && endDate && endDate < startDate) {
+            throw new BadRequestException("La date de fin doit être après la date de début");
+        }
+
+        return db.transaction(async (tx) => {
+            const [travel] = await tx
+                .insert(travels)
+                .values({ title, description, startDate, endDate })
+                .returning();
+
+            const [participation] = await tx
+                .insert(participations)
+                .values({ userId: user.id, travelId: travel.id, role: "owner" })
+                .returning({ role: participations.role, joinedAt: participations.joinedAt });
+
+            await tx.insert(planners).values({ travelId: travel.id, title: "Itinéraire", type: "shared" });
+
+            return { ...travel, ...participation };
+        });
+    }
+
     @Get(":travelId/points")
     async findPoints(
         @Req() req: Request,

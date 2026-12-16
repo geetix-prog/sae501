@@ -347,7 +347,7 @@ export default function TravelStepCard({ travelId, travelRange, point, activitie
                             onClick={() => setAddingActivity(true)}
                             className="w-full flex items-center gap-3 border-2 border-dashed border-white/70 text-white rounded-xl px-4 py-3 cursor-pointer hover:bg-white/10 transition-colors"
                         >
-                            <span aria-hidden="true" className="text-xl border border-white/70 rounded-full h-8 w-8 shrink-0 flex items-center justify-center font-semibold leading-none">+</span>
+                            <span aria-hidden="true" className="text-xl border-2 border-dashed border-white/70 rounded-xl h-8 w-8 shrink-0 flex items-center justify-center font-semibold leading-none">+</span>
                             <span className="font-bold">Ajouter une activité</span>
                         </button>
                     )}
