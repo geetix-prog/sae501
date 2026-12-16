@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { TravelActivity, TravelPoint, TravelRange } from "./TravelSelector/TravelElement";
+import type { TravelActivity, TravelPoint, TravelRange } from "../TravelSelector/TravelElement";
 
 type Segment = { point: TravelPoint; start: number; end: number; lane: number };
 
@@ -188,7 +188,6 @@ export default function TravelCalendar({ travelRange, points, activities }: Trav
                                                 title={[activity.title, activity.address].filter(Boolean).join(" · ")}
                                                 className="flex items-center gap-1 text-xs min-w-0"
                                             >
-                                                <span className={`${colorOf(activity.stepId)} size-2 shrink-0 rounded-full`} />
                                                 {activity.startAt && <span className="text-dark shrink-0">{formatTime(activity.startAt)}</span>}
                                                 <span className="truncate">{activity.title}</span>
                                             </li>

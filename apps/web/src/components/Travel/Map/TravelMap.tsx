@@ -1,12 +1,13 @@
 "use client";
 
 import "leaflet/dist/leaflet.css";
-import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import L from "leaflet";
-import { MapContainer, Marker, Polyline, Popup, TileLayer, useMapEvents } from "react-leaflet";
+import { MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip, useMapEvents } from "react-leaflet";
 import { del, post } from "@/lib/api";
 import type { TravelActivity, TravelPoint, TravelRange } from "../TravelSelector/TravelElement";
 import TravelStepCard from "./TravelStepCard";
+import { formatDistance, formatDuration, useRoutes, type LatLng, type RouteLeg } from "./useRoutes";
 import MarkerSVG from '@/assets/marker.svg';
 
 const pinIcon = (color: string) =>
@@ -20,8 +21,6 @@ const pinIcon = (color: string) =>
 
 const startIcon = pinIcon("var(--color-dark)");
 const stepIcon = pinIcon("var(--color-secondary)");
-
-type LatLng = [number, number];
 
 type Draft = { position: LatLng; name: string; country: string };
 
@@ -288,6 +287,18 @@ type TravelMapProps = {
     onActivityRemoved: (id: number) => void;
 };
 
+function LegSummary({ leg }: { leg: RouteLeg }) {
+    if (leg.status === "loading") return <span className="opacity-75">Calcul de l&apos;itinéraire…</span>;
+    if (leg.status === "failed" || leg.duration === null || leg.distance === null) {
+        return <span className="opacity-75">Pas d&apos;itinéraire routier trouvé</span>;
+    }
+    return (
+        <span>
+            <span className="font-bold">{formatDuration(leg.duration)}</span> en voiture · {formatDistance(leg.distance)}
+        </span>
+    );
+}
+
 export default function TravelMap({ travelId, travelRange, points, activities, onAdded, onRemoved, onUpdated, onActivityAdded, onActivityRemoved }: TravelMapProps) {
     const [map, setMap] = useState<L.Map | null>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
@@ -295,6 +306,11 @@ export default function TravelMap({ travelId, travelRange, points, activities, o
     const located = points
         .filter((point) => point.latitude !== null && point.longitude !== null)
         .map((point) => ({ ...point, coords: [point.latitude, point.longitude] as LatLng }));
+
+    const legs = useRoutes(located);
+    const routed = legs.filter((leg) => leg.duration !== null && leg.distance !== null);
+    const totalDuration = routed.reduce((sum, leg) => sum + (leg.duration ?? 0), 0);
+    const totalDistance = routed.reduce((sum, leg) => sum + (leg.distance ?? 0), 0);
 
     const view = located.length > 0
         ? { bounds: L.latLngBounds(located.map((point) => point.coords)), boundsOptions: { padding: [40, 40] as L.PointTuple, maxZoom: 10 } }
@@ -323,9 +339,19 @@ export default function TravelMap({ travelId, travelRange, points, activities, o
                             </Popup>
                         </Marker>
                     ))}
-                    {located.length > 1 && (
-                        <Polyline positions={located.map((point) => point.coords)} pathOptions={{ color: "#3713E3", weight: 3 }} />
-                    )}
+                    {legs.map((leg) => (
+                        <Polyline
+                            key={leg.key}
+                            positions={leg.positions}
+                            pathOptions={leg.status === "ok"
+                                ? { color: "#3713E3", weight: 4, opacity: 0.85 }
+                                : { color: "#3713E3", weight: 2, opacity: 0.5, dashArray: "6 8" }}
+                        >
+                            <Tooltip sticky>
+                                <LegSummary leg={leg} />
+                            </Tooltip>
+                        </Polyline>
+                    ))}
                     {draft && <Marker position={draft.position} icon={stepIcon} opacity={0.6} />}
                 </MapContainer>
                 {draft && (
@@ -341,22 +367,38 @@ export default function TravelMap({ travelId, travelRange, points, activities, o
                     />
                 )}
             </div>
+            {routed.length > 0 && (
+                <p className="text-sm text-dark">
+                    Trajet total : <span className="font-bold">{formatDuration(totalDuration)}</span> · {formatDistance(totalDistance)}
+                    {routed.length < legs.length && " (hors étapes sans itinéraire routier)"}
+                </p>
+            )}
             {points.length > 0 && (
                 <div className="space-y-3 pt-4">
-                    {points.map((point, index) => (
-                        <TravelStepCard
-                            key={point.id}
-                            travelId={travelId}
-                            travelRange={travelRange}
-                            point={point}
-                            activities={activities.filter((activity) => activity.stepId === point.id)}
-                            suggestedArrival={points[index - 1]?.departureDate ?? travelRange.start}
-                            isStart={point.id === located[0]?.id}
-                            onUpdated={onUpdated}
-                            onActivityAdded={onActivityAdded}
-                            onActivityRemoved={onActivityRemoved}
-                        />
-                    ))}
+                    {points.map((point, index) => {
+                        const leg = legs.find((current) => current.toId === point.id);
+                        return (
+                            <Fragment key={point.id}>
+                                {leg && (
+                                    <div className="flex items-center gap-3 pl-6 text-sm text-dark">
+                                        <span aria-hidden="true" className="h-6 border-l-2 border-dashed border-secondary/60" />
+                                        <LegSummary leg={leg} />
+                                    </div>
+                                )}
+                                <TravelStepCard
+                                    travelId={travelId}
+                                    travelRange={travelRange}
+                                    point={point}
+                                    activities={activities.filter((activity) => activity.stepId === point.id)}
+                                    suggestedArrival={points[index - 1]?.departureDate ?? travelRange.start}
+                                    isStart={point.id === located[0]?.id}
+                                    onUpdated={onUpdated}
+                                    onActivityAdded={onActivityAdded}
+                                    onActivityRemoved={onActivityRemoved}
+                                />
+                            </Fragment>
+                        );
+                    })}
                 </div>
             )}
         </div>
