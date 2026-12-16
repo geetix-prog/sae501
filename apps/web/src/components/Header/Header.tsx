@@ -31,7 +31,7 @@ async function AccountLink() {
 
 export default function Header({ hidden = false }: Props) {
     return (
-        <header className={`${hidden ? "hidden" : ""} h-20 border-b border-black/10 flex justify-between items-center px-10`}>
+        <header className={`${hidden ? "hidden" : ""} fixed h-20 border-b border-black/10 flex w-full bg-background justify-between items-center px-10 z-100`}>
             <Link href="/">
                 <h1 className="text-secondary font-black text-2xl">FEELEASE</h1>
             </Link>

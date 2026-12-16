@@ -10,7 +10,7 @@ export default function TravelsList({ travels, selectedId }: { travels: Travel[]
     const [creating, setCreating] = useState(false);
 
     return (
-        <div className="w-full m-5 space-y-3">
+        <div className="sticky top-20 w-full m-5 space-y-3">
             <span className="block uppercase text-dark">Mes voyages</span>
 
             {travels.length === 0 && !creating ? (
