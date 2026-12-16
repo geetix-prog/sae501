@@ -1,10 +1,10 @@
 import { Suspense } from "react";
-import Image from "next/image";
 import Link from "next/link";
 import { getCurrentUser } from "@/lib/session";
 import NavLinks from "@/components/Header/NavLinks";
 import DropBox from "@/components/Header/DropBox";
-import Peoples from "@/assets/peoples.svg";
+import InviteButton from "@/components/Header/InviteButton";
+import TravelPresence from "@/components/Header/TravelPresence";
 
 interface Props{
     hidden?: boolean,
@@ -14,15 +14,9 @@ async function AccountLink() {
     const user = await getCurrentUser();
 
     return user ? (
-        <div className="flex gap-2 md:gap-5">
-            <button
-                type="button"
-                aria-label="Inviter"
-                className="bg-secondary flex items-center justify-center gap-3 text-background font-semibold text-lg px-3 rounded-2xl cursor-pointer"
-            >
-                <Image src={Peoples} alt="" className="h-6 w-6" />
-                <span className="hidden md:inline">Inviter</span>
-            </button>
+        <div className="flex gap-2 md:gap-4">
+            <TravelPresence currentUserId={user.id} />
+            <InviteButton />
             <DropBox
                 initials={(user.name ?? user.email).slice(0, 2).toUpperCase()}
                 email={user.email}

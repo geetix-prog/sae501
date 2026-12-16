@@ -5,6 +5,8 @@ import dynamic from "next/dynamic";
 import TravelCalendar from "./Calendar/TravelCalendar";
 import TravelBudget from "./Budget/TravelBudget";
 import TravelChat from "./Chat/TravelChat";
+import { useTravelRoom } from "@/lib/travelRoom";
+import { mergePointDates, removePoint, upsertActivity, upsertPoint, upsertTransport, useTravelSync, removeActivity } from "./useTravelSync";
 import type { TravelActivity, TravelPoint, TravelRange, TravelTransport } from "./TravelSelector/TravelElement";
 
 const TravelMap = dynamic(() => import("./Map/TravelMap"), {
@@ -22,18 +24,22 @@ const panels = [
 type PanelKey = (typeof panels)[number]["key"];
 
 type TravelPanelsProps = {
+    currentUserId: number;
     travelId: number;
+    travelTitle: string;
     travelRange: TravelRange;
     initialPoints: TravelPoint[];
     initialActivities: TravelActivity[];
     initialTransports: TravelTransport[];
 };
 
-export default function TravelPanels({ travelId, travelRange, initialPoints, initialActivities, initialTransports }: TravelPanelsProps) {
+export default function TravelPanels({ currentUserId, travelId, travelTitle, travelRange, initialPoints, initialActivities, initialTransports }: TravelPanelsProps) {
+    useTravelRoom({ id: travelId, title: travelTitle });
     const [active, setActive] = useState<PanelKey>("map");
     const [points, setPoints] = useState(initialPoints);
     const [activities, setActivities] = useState(initialActivities);
     const [transports, setTransports] = useState(initialTransports);
+    useTravelSync(travelId, currentUserId, points, { setPoints, setActivities, setTransports });
 
     return (
         <div className="space-y-4">
@@ -51,23 +57,21 @@ export default function TravelPanels({ travelId, travelRange, initialPoints, ini
             </div>
 
             {active === "map" && (
-                <TravelMap travelId={travelId} travelRange={travelRange} points={points} activities={activities} transports={transports} onAdded={(point) => setPoints((current) => [...current, point])}
+                <TravelMap travelId={travelId} travelRange={travelRange} points={points} activities={activities} transports={transports} onAdded={(point) => setPoints((current) => upsertPoint(current, point))}
                     onRemoved={(id) => {
-                        setPoints((current) => current.filter((point) => point.id !== id));
+                        setPoints((current) => removePoint(current, id));
                         setActivities((current) => current.filter((activity) => activity.stepId !== id));
+                        setTransports((current) => current.filter((transport) => transport.fromId !== id && transport.toId !== id));
                     }}
-                    onUpdated={(updated) => setPoints((current) => current.map((point) => (point.id === updated.id ? { ...point, ...updated } : point)))}
-                    onActivityAdded={(activity) => setActivities((current) => [...current, activity].sort((a, b) => (a.startAt ?? "\uffff").localeCompare(b.startAt ?? "\uffff")))}
-                    onActivityRemoved={(id) => setActivities((current) => current.filter((activity) => activity.id !== id))}
-                    onTransportChanged={(transport) => setTransports((current) => [
-                        ...current.filter((item) => item.fromId !== transport.fromId || item.toId !== transport.toId),
-                        transport,
-                    ])}
+                    onUpdated={(updated) => setPoints((current) => mergePointDates(current, updated))}
+                    onActivityAdded={(activity) => setActivities((current) => upsertActivity(current, activity))}
+                    onActivityRemoved={(id) => setActivities((current) => removeActivity(current, id))}
+                    onTransportChanged={(transport) => setTransports((current) => upsertTransport(current, transport))}
                 />
             )}
             {active === "calendar" && <TravelCalendar travelRange={travelRange} points={points} activities={activities} />}
-            {active === "budget" && <TravelBudget travelId={travelId} />}
-            {active === "chat" && <TravelChat />}
+            {active === "budget" && <TravelBudget travelId={travelId} currentUserId={currentUserId} />}
+            {active === "chat" && <TravelChat travelId={travelId} currentUserId={currentUserId} />}
         </div>
     );
 }

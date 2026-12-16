@@ -2,6 +2,9 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { get, post } from "@/lib/api";
+import { displayName } from "@/components/Avatar";
+import { showToast } from "@/lib/toast";
+import { useTravelEvents } from "@/lib/travelRoom";
 import PersonalBudget from "./PersonalBudget";
 import { BudgetSection, ChoiceGroup, FormActions, ListCard, ListRow, SummaryCard, inputClass, labelClass, moneyFormatter } from "./BudgetUI";
 
@@ -98,10 +101,25 @@ function TransactionForm({ travelId, onAdded, onCancel }: { travelId: number; on
     );
 }
 
-function SharedKitty({ travelId }: { travelId: number }) {
+const withTransaction = (kitty: Kitty | null, transaction: KittyTransaction) =>
+    summarize([transaction, ...(kitty?.transactions ?? []).filter((item) => item.id !== transaction.id)]);
+
+function SharedKitty({ travelId, currentUserId }: { travelId: number; currentUserId: number }) {
     const [kitty, setKitty] = useState<Kitty | null>(null);
     const [failed, setFailed] = useState(false);
     const [adding, setAdding] = useState(false);
+
+    useTravelEvents(travelId, (event) => {
+        if (event.type !== "kitty:added") return;
+        const transaction = event.data as KittyTransaction;
+        setKitty((current) => (current ? withTransaction(current, transaction) : current));
+        if (event.by.id !== currentUserId) {
+            const who = event.by.firstName || displayName(event.by);
+            showToast(transaction.type === "income"
+                ? `${who} a versé ${formatEuros(transaction.amount)} dans la cagnotte`
+                : `${who} a dépensé ${formatEuros(transaction.amount)} de la cagnotte`);
+        }
+    });
 
     useEffect(() => {
         let cancelled = false;
@@ -140,7 +158,7 @@ function SharedKitty({ travelId }: { travelId: number }) {
                         onCancel={() => setAdding(false)}
                         onAdded={(transaction) => {
                             setAdding(false);
-                            setKitty((current) => summarize([transaction, ...(current?.transactions ?? [])]));
+                            setKitty((current) => withTransaction(current, transaction));
                         }}
                     />
                 )}
@@ -174,11 +192,11 @@ function SharedKitty({ travelId }: { travelId: number }) {
     );
 }
 
-export default function TravelBudget({ travelId }: { travelId: number }) {
+export default function TravelBudget({ travelId, currentUserId }: { travelId: number; currentUserId: number }) {
     return (
         <div className="space-y-12">
             <PersonalBudget travelId={travelId} />
-            <SharedKitty travelId={travelId} />
+            <SharedKitty travelId={travelId} currentUserId={currentUserId} />
         </div>
     );
 }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { links } from "./NavLinks";
 import { post } from "@/lib/api";
+import { disconnectSocket } from "@/lib/socket";
 
 type DropBoxProps = {
     initials: string;
@@ -39,6 +40,7 @@ export default function DropBox({ initials, email }: DropBoxProps) {
         try {
             await post("auth/logout", {});
         } finally {
+            disconnectSocket();
             setOpen(false);
             router.push("/login");
             router.refresh();

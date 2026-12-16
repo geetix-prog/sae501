@@ -1,27 +1,36 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { getSocket } from "@/lib/socket";
 import { useRouter } from "next/navigation";
 import TravelElement, { type Travel } from "./TravelElement";
 import TravelForm from "./TravelForm";
+import PendingInvitations from "./PendingInvitations";
 
 export default function TravelsList({ travels, selectedId }: { travels: Travel[]; selectedId: number | null }) {
     const router = useRouter();
     const [creating, setCreating] = useState(false);
 
+    useEffect(() => {
+        const socket = getSocket();
+        const onChanged = () => router.refresh();
+        socket.on("travels:changed", onChanged);
+        return () => {
+            socket.off("travels:changed", onChanged);
+        };
+    }, [router]);
+
     return (
         <div className="md:sticky md:top-20 w-full p-4 md:p-5 space-y-3">
             <span className="block uppercase text-dark">Mes voyages</span>
 
-            {travels.length === 0 && !creating ? (
-                <p>Aucun voyage pour le moment.</p>
-            ) : (
-                <div className="flex md:flex-col gap-3 overflow-x-auto md:overflow-visible snap-x scroll-px-4 md:scroll-px-0 -mx-4 px-4 md:mx-0 md:px-0 pb-1 md:pb-0">
-                    {travels.map((travel) => (
-                        <TravelElement key={travel.id} travel={travel} selected={!creating && travel.id === selectedId} />
-                    ))}
-                </div>
-            )}
+            {travels.length === 0 && !creating && <p>Aucun voyage pour le moment.</p>}
+            <div className="flex md:flex-col gap-3 overflow-x-auto md:overflow-visible snap-x scroll-px-4 md:scroll-px-0 -mx-4 px-4 md:mx-0 md:px-0 pb-1 md:pb-0 empty:hidden [overflow-anchor:none]">
+                <PendingInvitations />
+                {travels.map((travel) => (
+                    <TravelElement key={travel.id} travel={travel} selected={!creating && travel.id === selectedId} />
+                ))}
+            </div>
 
             {creating ? (
                 <TravelForm

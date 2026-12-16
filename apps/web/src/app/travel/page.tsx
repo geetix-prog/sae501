@@ -25,8 +25,8 @@ async function TravelContent({ searchParams }: { searchParams: SearchParams }) {
                 <TravelsList travels={travels} selectedId={currentTravel?.id ?? null} />
             </div>
             <div className="min-w-0 flex-1 md:m-5">
-                {currentTravel ? (
-                    <TravelDetail travel={currentTravel} points={points ?? []} activities={activities ?? []} transports={transports ?? []} />
+                {currentTravel && user ? (
+                    <TravelDetail currentUserId={user.id} travel={currentTravel} points={points ?? []} activities={activities ?? []} transports={transports ?? []} />
                 ) : (
                     <p className="m-5">Aucun voyage disponible.</p>
                 )}

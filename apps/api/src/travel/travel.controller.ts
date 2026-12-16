@@ -1,5 +1,6 @@
 import {
     BadRequestException,
+    Inject,
     Body,
     Controller,
     Delete,
@@ -18,23 +19,11 @@ import { and, asc, desc, eq, inArray, isNull, max } from "drizzle-orm";
 import { db } from "../database/index.js";
 import { activities, budgetCategories, budgetItems, budgets, destinations, kittyTransactions, participations, planners, steps, transports, travels, users } from "../database/schema.js";
 import { SESSION_COOKIE, getSessionUser } from "../auth/session.js";
+import { requireParticipant } from "./access.js";
+import { RealtimeGateway } from "../realtime/realtime.gateway.js";
 
 const isDate = (value: unknown): value is string =>
     typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
-
-async function requireParticipant(req: Request, travelId: number) {
-    const user = await getSessionUser(req.cookies[SESSION_COOKIE]);
-    if (!user) throw new UnauthorizedException("Non connecté");
-
-    const [participation] = await db
-        .select({ id: participations.id, role: participations.role })
-        .from(participations)
-        .where(and(eq(participations.travelId, travelId), eq(participations.userId, user.id)));
-
-    if (!participation) throw new ForbiddenException("Vous ne participez pas à ce voyage");
-
-    return { user, participationId: participation.id, role: participation.role };
-}
 
 type TravelBody = { title?: string; description?: string | null; startDate?: string | null; endDate?: string | null };
 
@@ -98,6 +87,8 @@ const kittyTransactionFields = {
 
 @Controller("travel")
 export class TravelController {
+    constructor(@Inject(RealtimeGateway) private readonly realtime: RealtimeGateway) {}
+
     @Get("user/:userId")
     async findByUser(
         @Req() req: Request,
@@ -158,7 +149,7 @@ export class TravelController {
         @Param("travelId", ParseIntPipe) travelId: number,
         @Body() body: TravelBody,
     ) {
-        await requireParticipant(req, travelId);
+        const { user } = await requireParticipant(req, travelId);
 
         const values = parseTravelBody(body);
 
@@ -176,6 +167,7 @@ export class TravelController {
 
         if (!updated) throw new NotFoundException("Voyage introuvable");
 
+        this.realtime.broadcastChange(travelId, "travel:updated", updated, user);
         return updated;
     }
 
@@ -184,10 +176,15 @@ export class TravelController {
         @Req() req: Request,
         @Param("travelId", ParseIntPipe) travelId: number,
     ) {
-        const { role } = await requireParticipant(req, travelId);
+        const { user, role } = await requireParticipant(req, travelId);
         if (role !== "owner") throw new ForbiddenException("Seul le créateur du voyage peut le supprimer");
 
-        return db.transaction(async (tx) => {
+        const members = await db
+            .select({ userId: participations.userId })
+            .from(participations)
+            .where(eq(participations.travelId, travelId));
+
+        const result = await db.transaction(async (tx) => {
             const travelSteps = await tx
                 .select({ destinationId: steps.destinationId })
                 .from(steps)
@@ -214,6 +211,12 @@ export class TravelController {
 
             return deleted;
         });
+
+        this.realtime.broadcastChange(travelId, "travel:deleted", { id: travelId }, user);
+        for (const member of members) {
+            if (member.userId !== user.id) this.realtime.notifyUser(member.userId, "travels:changed", { travelId });
+        }
+        return result;
     }
 
     @Get(":travelId/points")
@@ -247,7 +250,7 @@ export class TravelController {
         @Param("travelId", ParseIntPipe) travelId: number,
         @Body() body: { name?: string; country?: string; latitude?: number; longitude?: number },
     ) {
-        await requireParticipant(req, travelId);
+        const { user } = await requireParticipant(req, travelId);
 
         const name = typeof body?.name === "string" ? body.name.trim() : "";
         const country = typeof body?.country === "string" ? body.country.trim() : "";
@@ -261,7 +264,7 @@ export class TravelController {
             throw new BadRequestException("Coordonnées invalides");
         }
 
-        return db.transaction(async (tx) => {
+        const point = await db.transaction(async (tx) => {
             let [planner] = await tx
                 .select({ id: planners.id })
                 .from(planners)
@@ -300,6 +303,9 @@ export class TravelController {
                 departureDate: step.departureDate,
             };
         });
+
+        this.realtime.broadcastChange(travelId, "point:added", point, user);
+        return point;
     }
 
     @Delete(":travelId/points/:pointId")
@@ -308,9 +314,9 @@ export class TravelController {
         @Param("travelId", ParseIntPipe) travelId: number,
         @Param("pointId", ParseIntPipe) pointId: number,
     ) {
-        await requireParticipant(req, travelId);
+        const { user } = await requireParticipant(req, travelId);
 
-        return db.transaction(async (tx) => {
+        const removed = await db.transaction(async (tx) => {
             const [step] = await tx
                 .select({ id: steps.id, destinationId: steps.destinationId })
                 .from(steps)
@@ -333,6 +339,9 @@ export class TravelController {
 
             return { id: step.id };
         });
+
+        this.realtime.broadcastChange(travelId, "point:removed", removed, user);
+        return removed;
     }
 
     @Patch(":travelId/points/:pointId")
@@ -342,7 +351,7 @@ export class TravelController {
         @Param("pointId", ParseIntPipe) pointId: number,
         @Body() body: { arrivalDate?: string | null; departureDate?: string | null },
     ) {
-        await requireParticipant(req, travelId);
+        const { user } = await requireParticipant(req, travelId);
 
         const arrivalDate = body?.arrivalDate ?? null;
         const departureDate = body?.departureDate ?? null;
@@ -368,6 +377,7 @@ export class TravelController {
             .where(eq(steps.id, step.id))
             .returning({ id: steps.id, arrivalDate: steps.arrivalDate, departureDate: steps.departureDate });
 
+        this.realtime.broadcastChange(travelId, "point:updated", updated, user);
         return updated;
     }
 
@@ -392,7 +402,7 @@ export class TravelController {
         @Param("travelId", ParseIntPipe) travelId: number,
         @Body() body: { fromId?: number; toId?: number; mode?: string },
     ) {
-        await requireParticipant(req, travelId);
+        const { user } = await requireParticipant(req, travelId);
 
         const { fromId, toId, mode } = body ?? {};
 
@@ -409,7 +419,7 @@ export class TravelController {
 
         if (found.length !== 2) throw new NotFoundException("Étape introuvable");
 
-        return db.transaction(async (tx) => {
+        const transport = await db.transaction(async (tx) => {
             const [existing] = await tx
                 .select({ id: transports.id })
                 .from(transports)
@@ -430,6 +440,9 @@ export class TravelController {
                 .returning(transportFields);
             return created;
         });
+
+        this.realtime.broadcastChange(travelId, "transport:changed", transport, user);
+        return transport;
     }
 
     @Get(":travelId/activities")
@@ -464,7 +477,7 @@ export class TravelController {
         @Param("pointId", ParseIntPipe) pointId: number,
         @Body() body: { title?: string; category?: string | null; description?: string | null; startAt?: string | null; endAt?: string | null; address?: string | null },
     ) {
-        await requireParticipant(req, travelId);
+        const { user } = await requireParticipant(req, travelId);
 
         const optional = (value: unknown) => (typeof value === "string" && value.trim() ? value.trim() : null);
 
@@ -506,6 +519,7 @@ export class TravelController {
                 address: activities.address,
             });
 
+        this.realtime.broadcastChange(travelId, "activity:added", created, user);
         return created;
     }
 
@@ -515,7 +529,7 @@ export class TravelController {
         @Param("travelId", ParseIntPipe) travelId: number,
         @Param("activityId", ParseIntPipe) activityId: number,
     ) {
-        await requireParticipant(req, travelId);
+        const { user } = await requireParticipant(req, travelId);
 
         const [activity] = await db
             .select({ id: activities.id })
@@ -528,6 +542,7 @@ export class TravelController {
 
         await db.delete(activities).where(eq(activities.id, activity.id));
 
+        this.realtime.broadcastChange(travelId, "activity:removed", { id: activity.id }, user);
         return { id: activity.id };
     }
 
@@ -699,7 +714,7 @@ export class TravelController {
         @Param("travelId", ParseIntPipe) travelId: number,
         @Body() body: { type?: string; amount?: number; reason?: string },
     ) {
-        const { participationId } = await requireParticipant(req, travelId);
+        const { user, participationId } = await requireParticipant(req, travelId);
 
         const type = body?.type;
         const amount = typeof body?.amount === "number" ? Math.round(body.amount * 100) / 100 : NaN;
@@ -724,6 +739,7 @@ export class TravelController {
             .leftJoin(users, eq(users.id, participations.userId))
             .where(eq(kittyTransactions.id, created.id));
 
+        this.realtime.broadcastChange(travelId, "kitty:added", transaction, user);
         return transaction;
     }
 }

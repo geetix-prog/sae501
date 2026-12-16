@@ -1,5 +1,6 @@
 import Header from "@/components/Header/Header";
 import HideOnRoutes from "@/components/Header/HideOnRoutes";
+import Toaster from "@/components/Toaster";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Header />
         </HideOnRoutes>
         {children}
+        <Toaster />
       </body>
     </html>
   );
