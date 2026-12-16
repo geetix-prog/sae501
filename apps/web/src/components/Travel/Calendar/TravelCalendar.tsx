@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import type { TravelActivity, TravelPoint, TravelRange } from "./TravelElement";
+import type { TravelActivity, TravelPoint, TravelRange } from "./TravelSelector/TravelElement";
 
 type Segment = { point: TravelPoint; start: number; end: number; lane: number };
 

@@ -2,7 +2,7 @@
 
 import { useState, type FormEvent } from "react";
 import { del, patch, post } from "@/lib/api";
-import type { TravelActivity, TravelPoint, TravelRange } from "./TravelElement";
+import type { TravelActivity, TravelPoint, TravelRange } from "../TravelSelector/TravelElement";
 
 const DAY = 24 * 60 * 60 * 1000;
 

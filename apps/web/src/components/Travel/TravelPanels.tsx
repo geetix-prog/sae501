@@ -2,12 +2,12 @@
 
 import { useState } from "react";
 import dynamic from "next/dynamic";
-import TravelCalendar from "./TravelCalendar";
-import TravelBudget from "./TravelBudget";
-import TravelChat from "./TravelChat";
-import type { TravelActivity, TravelPoint, TravelRange } from "./TravelElement";
+import TravelCalendar from "./Calendar/TravelCalendar";
+import TravelBudget from "./Budget/TravelBudget";
+import TravelChat from "./Chat/TravelChat";
+import type { TravelActivity, TravelPoint, TravelRange } from "./TravelSelector/TravelElement";
 
-const TravelMap = dynamic(() => import("./TravelMap"), {
+const TravelMap = dynamic(() => import("./Map/TravelMap"), {
     ssr: false,
     loading: () => <div className="h-125 w-full rounded-2xl bg-white/50 flex items-center justify-center text-dark">Chargement de la carte…</div>,
 });

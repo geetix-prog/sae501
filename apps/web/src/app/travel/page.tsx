@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import { getCurrentUser, serverGet } from "@/lib/session";
-import TravelsList from "@/components/Travel/TravelsList";
+import TravelsList from "@/components/Travel/TravelSelector/TravelsList";
 import TravelDetail from "@/components/Travel/TravelDetail";
-import type { Travel, TravelActivity, TravelPoint } from "@/components/Travel/TravelElement";
+import type { Travel, TravelActivity, TravelPoint } from "@/components/Travel/TravelSelector/TravelElement";
 
 type SearchParams = Promise<{ id?: string }>;
 
@@ -10,7 +10,7 @@ async function TravelContent({ searchParams }: { searchParams: SearchParams }) {
     const { id } = await searchParams;
     const user = await getCurrentUser();
     const travels = user ? (await serverGet<Travel[]>(`travel/user/${user.id}`)) ?? [] : [];
-    const currentTravel = travels.find((travel) => travel.id === Number(id)) ?? null;
+    const currentTravel = travels.find((travel) => travel.id === Number(id)) ?? travels[0] ?? null;
     const [points, activities] = currentTravel
         ? await Promise.all([
             serverGet<TravelPoint[]>(`travel/${currentTravel.id}/points`),
@@ -27,7 +27,7 @@ async function TravelContent({ searchParams }: { searchParams: SearchParams }) {
                 {currentTravel ? (
                     <TravelDetail travel={currentTravel} points={points ?? []} activities={activities ?? []} />
                 ) : (
-                    <p className="text-dark">Sélectionnez un voyage pour voir ses détails.</p>
+                    <p className="m-5">Aucun voyage disponible.</p>
                 )}
             </div>
         </div>

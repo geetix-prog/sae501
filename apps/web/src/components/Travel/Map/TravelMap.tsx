@@ -5,7 +5,7 @@ import { useEffect, useState, type FormEvent, type KeyboardEvent } from "react";
 import L from "leaflet";
 import { MapContainer, Marker, Polyline, Popup, TileLayer, useMapEvents } from "react-leaflet";
 import { del, post } from "@/lib/api";
-import type { TravelActivity, TravelPoint, TravelRange } from "./TravelElement";
+import type { TravelActivity, TravelPoint, TravelRange } from "../TravelSelector/TravelElement";
 import TravelStepCard from "./TravelStepCard";
 import MarkerSVG from '@/assets/marker.svg';
 

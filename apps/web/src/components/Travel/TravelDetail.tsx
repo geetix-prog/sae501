@@ -1,4 +1,4 @@
-import { type Travel, type TravelActivity, type TravelPoint } from "./TravelElement";
+import { type Travel, type TravelActivity, type TravelPoint } from "./TravelSelector/TravelElement";
 import Calendar from '@/assets/calendar.svg';
 import TravelPanels from "./TravelPanels";
 
